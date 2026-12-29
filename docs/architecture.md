@@ -2,7 +2,7 @@
 
 The supplied Everything Claude Code archive (MIT, affaan-m/ECC, b5aa19e) contains 7,171 ZIP entries and 69,063,641 uncompressed bytes including directories, docs, tests and integrations. Its package manifest targets many assistant hosts. Its strongest ideas here are reusable task guidance, verification and session continuity. Replicating provider trees and installing hooks globally would increase maintenance and trust requirements. No upstream code or assets were copied. Archive size is a reference point, not a runtime benchmark.
 
-ECC runs once per command. Python handles syntax and orchestration. SQLite keeps a disposable lexical index alongside separately managed durable records. Git supplies paths and working state. Only the developer decides what leaves the machine. No service, agent swarm, embedding model or managed provider account is required.
+Most commands run once. The optional stdio MCP server runs until its client disconnects. Python handles syntax and orchestration. SQLite keeps a disposable lexical index alongside separately managed durable records. Git supplies paths and working state. Only the developer decides what leaves the machine. No service, agent swarm, embedding model or managed provider account is required.
 
 | Stage | Acceptance check |
 |---|---|
@@ -30,7 +30,7 @@ flowchart LR
     F --> I[Local estimate ledger]
 ```
 
-A refresh holds a SQLite write transaction while reconciling paths. Fingerprints use inode, size, modification time and change time. Content hashes validate notes. Deleted and newly excluded entries leave the index on refresh. The scanner still inventories all candidate paths. An interrupted write rolls back. The disposable index and durable records share a database, so use the backup command before recovery work.
+The optional Rust helper batches metadata checks and leaves content reads to Python. A refresh holds a SQLite write transaction while reconciling paths. Fingerprints use inode, size, modification time and change time. Content hashes validate notes. Deleted and newly excluded entries leave the index on refresh. The scanner still inventories all candidate paths. An interrupted write rolls back. The disposable index and durable records share a database, so use the backup command before recovery work.
 
 Search considers up to 250 FTS matches plus exact definitions. It adds four points per matched term, 30 for a symbol, 12 for a path and two for a working change. Ties use lexical path order. Context examines up to ten ranked results by default or 24 with expansion. It appends likely related files from the leading match, then checks up to five relevant notes. It skips duplicate excerpts and optional blocks that exceed the remaining budget. The explanation covers considered blocks, not every file in the repository.
 

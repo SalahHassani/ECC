@@ -30,3 +30,7 @@ The 1,000-file package was estimated at 96 tokens versus 19,300 for all syntheti
 No external agents ran. For a future opt-in experiment, freeze the repository revision, model, tools, permissions and acceptance tests. Run each task on clean copies with the native assistant, upstream ECC and this CLI separately. Include simple edits, cross-file fixes, new tests, documentation, review and resuming a checkpoint. Preserve unsuccessful trials. Record uncached and cached input, output, tool usage, retries, elapsed time, cost and test outcomes. Divide total measured input plus output across all trials by successful tasks, avoiding double counting. Report zero successes as undefined.
 
 See the [comparison with Everything Claude Code](comparison.md) for distribution size, memory use and shared note lookup timings.
+
+## 0.2 scanner experiment
+
+Run [the optional scanner benchmark](scanner.py) after building the release executable. See [setup and measurements](../README.md#optional-rust-scanner). The earlier package comparison and source retrieval runs above refer to the 0.1.0 preview. Rebuild packages before comparing a later checkout.

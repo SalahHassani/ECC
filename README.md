@@ -1,13 +1,17 @@
 # ECC
 
-A local context builder for coding assistants. Python 3.11+, SQLite and optional Git. No runtime packages, daemon, telemetry or API key.
+Local code intelligence and task coordination for coding assistants. Python 3.11+, SQLite, optional Git and an optional Rust scanner. The core needs no third-party runtime packages, API key or background service.
 
-**0.1.0 preview** · [Architecture](docs/architecture.md) · [Privacy and removal](SECURITY.md) · [Integrations](docs/integrations.md) · [Benchmarks](benchmarks/README.md) · [Contributing](CONTRIBUTING.md)
+**0.2.0 preview** · [Architecture](docs/architecture.md) · [Privacy and removal](SECURITY.md) · [Integrations](docs/integrations.md) · [Benchmarks](benchmarks/README.md) · [Contributing](CONTRIBUTING.md)
 
-ECC turns a task into a small prompt you can inspect before sharing. It searches your working tree, pulls in relevant code and project notes, and shows what it left out. It never calls a model.
+ECC traces a change through its consumers, selects tests and assembles cited context. Independent workers can reserve paths, report findings and wait for checks to pass. The local workflow runs offline. External assistant dispatch requires an explicit command.
 
 | Goal | Start here |
 |---|---|
+| Coordinate independent sessions | [Tasks, claims and handoffs](docs/coordination.md) |
+| Connect an assistant | [Local MCP tools](docs/integrations.md#local-mcp-tools) |
+| Select affected tests | [Run code analysis locally](#run-code-analysis-locally) |
+| Accelerate Git refreshes | [Optional Rust scanner](#optional-rust-scanner) |
 | Understand a checkout | [Find code](#find-code) |
 | Control prompt size | [Prepare a prompt](#prepare-a-prompt) |
 | Recover after a break | [Resume work](#resume-work) |
@@ -15,7 +19,7 @@ ECC turns a task into a small prompt you can inspect before sharing. It searches
 
 This independent implementation was inspired by [Everything Claude Code](https://github.com/affaan-m/ECC). It does not install upstream plugins or reuse their code.
 
-On a synthetic 1,000-file Linux fixture, median warm retrieval was 7 ms. Starting the CLI, refreshing and searching took 221 ms. See [the full measurements](benchmarks/README.md) and [current limitations](PROJECT_STATE.md).
+See [offline measurements by version](benchmarks/README.md) and [current limitations](PROJECT_STATE.md).
 
 ## Install
 
@@ -40,6 +44,19 @@ ecc index
 ecc search "rank"
 ecc context "Explain how rank scores matches" --explain --dry-run
 ```
+
+## Run your first team
+
+From this initialized checkout, queue three local checks and a joint review package. The first work command previews the queue.
+
+```sh
+ecc team "Review coordination" --file src/ecc/board.py
+ecc work
+ecc work --jobs 3 --run
+ecc task list
+```
+
+Open the final ID with `ecc task show ID`. The package combines the requested code with dependency impact, test-link gaps and duplicates. To coordinate separate assistant sessions or require passing checks, follow the [worker guide](docs/coordination.md).
 
 ## Find code
 
@@ -104,7 +121,7 @@ keywords = "schema migration"
 instruction = "Check downgrade behavior and migration tests."
 ```
 
-Verification previews by default. Targeting matches changed indexed paths to Python test filenames. No match returns exit 2. Use `--full` for the whole pytest suite. Checks also include Ruff lint and format, mypy types and Python build (requires the optional build package). Install tools in the environment running ECC. Only use `--run` in trusted projects. Tests and build tools execute project code with your permissions. Output includes exit status, parsed counts and a bounded tail. Set `verify_timeout` in seconds and optionally `refresh_after_verify = true` to reindex after verification.
+Verification previews by default. Targeting follows imports and matches changed indexed paths to Python test filenames. No match returns exit 2. Use `--full` for the whole pytest suite. Checks also include Ruff lint and format, mypy types and Python build (requires the optional build package). Install tools in the environment running ECC. Only use `--run` in trusted projects. Tests and build tools execute project code with your permissions. Output includes exit status, parsed counts and a bounded tail. Set `verify_timeout` in seconds and optionally `refresh_after_verify = true` to reindex after verification.
 
 See [assistant handoff and accounting](docs/integrations.md) for Codex, Claude Code and other CLIs.
 
@@ -134,6 +151,6 @@ ecc verify
 
 Impact follows imports transitively and explains each hop in `via`. Without paths it starts at changed indexed files. Python test selection uses this graph. Gaps lists source files without a detected path to tests. It cannot measure execution coverage. Matching by module stem and naming conventions can overselect or miss dynamic imports, deleted paths and inline Rust tests. Use full verification for releases. Duplicates groups nonempty identical files by SHA-256 without modifying them.
 
-Rust indexing recognizes common public declarations, modules and use paths lexically. From a Cargo project root, preview `ecc verify --check cargo` or `ecc verify --check clippy`. Add `--run` only for trusted projects. Both use a locked dependency graph and offline Cargo.
+Rust indexing recognizes common public declarations, modules and use paths lexically. From the Git root, preview `ecc verify --check cargo` or `ecc verify --check clippy`. Add `--run` only for trusted projects. Both use a locked dependency graph and offline Cargo. ECC picks the root Cargo.toml or a single nested manifest. Use `--manifest native/Cargo.toml` to select among crates.
 
 See [coordinating workers](docs/coordination.md) for task dependencies, file reservations, leases and handoffs.

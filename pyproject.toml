@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecc-local"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local context retrieval for coding assistants"
 requires-python = ">=3.11"
 readme = "README.md"
