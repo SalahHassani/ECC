@@ -79,3 +79,5 @@ instruction = "Check downgrade behavior and migration tests."
 ```
 
 Verification previews by default. Targeting matches changed indexed paths to Python test filenames. No match returns exit 2. Use `--full` for the whole pytest suite. Checks also include Ruff lint and format, mypy types and Python build (requires the optional build package). Install tools in the environment running ECC. Only use `--run` in trusted projects. Tests and build tools execute project code with your permissions. Output includes exit status, parsed counts and a bounded tail. Set `verify_timeout` in seconds and optionally `refresh_after_verify = true` to reindex after verification.
+
+See [assistant handoff and accounting](docs/integrations.md) for Codex, Claude Code and other CLIs.

@@ -91,6 +91,10 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--run", action="store_true", help="execute trusted project code locally"
     )
+    commands.add_parser("providers", help="detect CLI tools without executing them")
+    commands.add_parser(
+        "record", help="record normalized provider usage JSON"
+    ).add_argument("path")
     return p
 
 
@@ -111,7 +115,9 @@ def run(project: Project, a: argparse.Namespace) -> dict:
         from .context import package, usage
 
         if a.command == "usage":
-            return usage(project, a.session)
+            from .adapters import measured
+
+            return {**usage(project, a.session), **measured(project, a.session)}
         result = package(
             project, a.task, a.budget, a.session, a.expand, a.dry_run, a.hard, a.skill
         )
@@ -143,6 +149,14 @@ def run(project: Project, a: argparse.Namespace) -> dict:
         if a.command == "skills":
             return registry(project)
         return {"roles": ROLES}
+    if a.command in {"providers", "record"}:
+        from .adapters import capabilities, measured
+
+        return (
+            capabilities()
+            if a.command == "providers"
+            else measured(project, path=a.path)
+        )
     if a.command == "config":
         return {"path": str(project.config_path), **project.config}
     return project.status()

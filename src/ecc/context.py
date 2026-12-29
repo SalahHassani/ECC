@@ -171,5 +171,6 @@ def package(
             "duplicate": bool(previous and previous["digest"] == digest),
             "growth": size - previous["estimate"] if previous else None,
             "session": session,
+            "task_id": task_id,
             "recorded": not dry_run,
         }
