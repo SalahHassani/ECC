@@ -2,18 +2,44 @@
 
 A local context builder for coding assistants. Python 3.11+, SQLite and optional Git. No runtime packages, daemon, telemetry or API key.
 
-[Design and roadmap](docs/architecture.md)
+**0.1.0 preview** · [Architecture](docs/architecture.md) · [Privacy and removal](SECURITY.md) · [Integrations](docs/integrations.md) · [Benchmarks](benchmarks/README.md) · [Contributing](CONTRIBUTING.md)
+
+ECC turns a task into a small prompt you can inspect before sharing. It searches your working tree, pulls in relevant code and project notes, and shows what it left out. It never calls a model.
+
+| Goal | Start here |
+|---|---|
+| Understand a checkout | [Find code](#find-code) |
+| Control prompt size | [Prepare a prompt](#prepare-a-prompt) |
+| Recover after a break | [Resume work](#resume-work) |
+| Check a change locally | [Route and verify](#route-and-verify) |
+
+This independent implementation was inspired by [Everything Claude Code](https://github.com/affaan-m/ECC). It does not install upstream plugins or reuse their code.
+
+On a synthetic 1,000-file Linux fixture, median warm retrieval was 7 ms. Starting the CLI, refreshing and searching took 221 ms. See [the full measurements](benchmarks/README.md) and [current limitations](PROJECT_STATE.md).
 
 ## Install
 
 ```sh
+git clone https://github.com/SalahHassani/ECC.git
+cd ECC
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -e '.[dev]'
+python -m pip install .
 ecc --version
 ```
 
+For development use `python -m pip install -e '.[dev]'` instead. Keep the environment active when changing directories.
+
 From the root of the project you want to explore, run `ecc init`, then `ecc doctor`. Repeat commands from that same directory. `ecc config` prints the location of your private TOML settings. Add `--json`, `--quiet` or `--verbose` before a command. Initialization is idempotent and leaves source files alone.
+
+Try ECC on itself after installation.
+
+```sh
+ecc init
+ecc index
+ecc search "rank"
+ecc context "Explain how rank scores matches" --explain --dry-run
+```
 
 ## Find code
 
