@@ -111,10 +111,17 @@ def parser() -> argparse.ArgumentParser:
     ).add_argument("files", nargs="*")
     commands.add_parser("duplicates", help="group identical indexed files")
     commands.add_parser("gaps", help="find source files without detected test links")
+    from .tasks import register
+
+    register(commands)
     return p
 
 
 def run(project: Project, a: argparse.Namespace) -> dict:
+    if a.command == "task":
+        from .tasks import dispatch
+
+        return dispatch(project, a)
     if a.command in {"impact", "duplicates", "gaps"}:
         from .analysis import analyze
 

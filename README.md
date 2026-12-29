@@ -135,3 +135,5 @@ ecc verify
 Impact follows imports transitively and explains each hop in `via`. Without paths it starts at changed indexed files. Python test selection uses this graph. Gaps lists source files without a detected path to tests. It cannot measure execution coverage. Matching by module stem and naming conventions can overselect or miss dynamic imports, deleted paths and inline Rust tests. Use full verification for releases. Duplicates groups nonempty identical files by SHA-256 without modifying them.
 
 Rust indexing recognizes common public declarations, modules and use paths lexically. From a Cargo project root, preview `ecc verify --check cargo` or `ecc verify --check clippy`. Add `--run` only for trusted projects. Both use a locked dependency graph and offline Cargo.
+
+See [coordinating workers](docs/coordination.md) for task dependencies, file reservations, leases and handoffs.
