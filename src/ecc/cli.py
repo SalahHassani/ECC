@@ -89,7 +89,7 @@ def parser() -> argparse.ArgumentParser:
     )
     verify.add_argument(
         "--check",
-        choices=["tests", "format", "lint", "types", "build"],
+        choices=["tests", "format", "lint", "types", "build", "cargo", "clippy"],
         default="tests",
     )
     verify.add_argument("--full", action="store_true")
@@ -106,10 +106,19 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("clean", help="remove the derived index only").add_argument(
         "--apply", action="store_true"
     )
+    commands.add_parser(
+        "impact", help="trace consumers and affected tests"
+    ).add_argument("files", nargs="*")
+    commands.add_parser("duplicates", help="group identical indexed files")
+    commands.add_parser("gaps", help="find source files without detected test links")
     return p
 
 
 def run(project: Project, a: argparse.Namespace) -> dict:
+    if a.command in {"impact", "duplicates", "gaps"}:
+        from .analysis import analyze
+
+        return analyze(project, a.command, getattr(a, "files", None))
     if a.command in {"index", "search", "map"}:
         from .index import overview, update
         from .search import rank

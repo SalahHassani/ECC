@@ -6,14 +6,34 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from pathlib import Path
 
-from .index import changes, is_test, update
+from .analysis import impact
+from .index import update
 from .privacy import SENSITIVE, clean
 from .project import Project
 
 # Role, activation words, task guidance and verification.
 SKILLS = {
+    "impact": (
+        "planner",
+        "impact blast callers",
+        "Trace consumers and verify changes against affected tests.",
+    ),
+    "duplicates": (
+        "reviewer",
+        "duplicates duplication",
+        "Check identical files before proposing consolidation.",
+    ),
+    "gaps": (
+        "verifier",
+        "gaps untested",
+        "Check files without links to detected tests.",
+    ),
+    "rust": (
+        "implementer",
+        "cargo rust rustfmt clippy",
+        "Review ownership and error paths. Run the affected Cargo tests.",
+    ),
     "security": (
         "reviewer",
         "security privacy permissions",
@@ -109,6 +129,13 @@ def route(p: Project, task: str, override: str | None = None) -> dict:
         raise ValueError("Unknown skill")
     role, keywords, instruction = skills[name]
     return {
+        "command": (
+            "ecc " + name
+            if name in {"impact", "duplicates", "gaps"}
+            else "ecc verify --check cargo"
+            if name == "rust"
+            else None
+        ),
         "skill": name,
         "role": role,
         "instruction": instruction,
@@ -120,17 +147,23 @@ def route(p: Project, task: str, override: str | None = None) -> dict:
 
 def verify(p: Project, a) -> dict:
     update(p)
-    indexed = {r[0] for r in p.db.execute("SELECT path FROM files")}
-    modified = changes() & indexed
-    stems = {Path(f).stem for f in modified}
-    tests = sorted(
-        f
-        for f in indexed
-        if is_test(f)
-        and f.endswith(".py")
-        and (f in modified or any(s in Path(f).stem for s in stems))
+    tests = (
+        [f for f in impact(p)["tests"] if f.endswith(".py")]
+        if a.check == "tests" and not a.full
+        else []
     )
     commands = {
+        "cargo": ["cargo", "test", "--locked", "--offline"],
+        "clippy": [
+            "cargo",
+            "clippy",
+            "--locked",
+            "--offline",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
         "tests": [sys.executable, "-m", "pytest", "-q"],
         "lint": ["ruff", "check", "."],
         "format": ["ruff", "format", "--check", "."],

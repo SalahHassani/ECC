@@ -54,6 +54,16 @@ def analyze(path: Path, body: str) -> tuple[list, list]:
         except (SyntaxError, ValueError, RecursionError):
             pass
     for i, line in enumerate(body.splitlines(), 1):
+        if path.suffix == ".rs":
+            line = re.sub(r"^\s*pub(?:\([^)]*\))?\s+", "", line)
+            if link := re.match(r"\s*(?:mod|use)\s+([\w:]+)", line):
+                imports.extend(
+                    part
+                    for part in link[1].split("::")
+                    if part not in {"crate", "self", "super", ""}
+                )
+            if item := re.match(r"\s*(?:struct|trait|enum|mod)\s+(\w+)", line):
+                symbols.append([item[1], i, i])
         if match := DECL.match(line):
             symbols.append([match[1], i, i])
         if dep := IMPORT.search(line):
@@ -93,7 +103,7 @@ def update(p: Project, rebuild: bool = False) -> dict:
                 continue
             suffix = path.suffix.lower()
             name = path.as_posix()
-            stamp = f"v2:{int(fts)}:{metadata}"
+            stamp = f"v3:{int(fts)}:{metadata}"
             if not rebuild and old.get(name) == stamp:
                 unchanged += 1
                 del old[name]
