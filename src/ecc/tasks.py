@@ -26,7 +26,7 @@ def register(commands) -> None:
     add.add_argument(
         "--action",
         default="manual",
-        help="manual, impact, gaps, duplicates, map, context or assistant",
+        help="manual, impact, gaps, duplicates, map, context, pytest, cargo-test, lint or assistant",
     )
     add.add_argument("--file", action="append")
     add.add_argument("--after", type=int, action="append")
@@ -42,12 +42,16 @@ def register(commands) -> None:
     claim.add_argument("--id", type=int)
     claim.add_argument("--role")
     claim.add_argument("--lease", type=int, default=600)
-    for op in ("finish", "fail", "note", "renew"):
+    for op in ("finish", "fail", "note", "renew", "verify"):
         cmd = sub.add_parser(op)
         cmd.add_argument("id", type=int)
         cmd.add_argument("worker")
         cmd.add_argument("attempt", type=int)
-        if op == "renew":
+        if op == "verify":
+            cmd.add_argument(
+                "--run", action="store_true", help="execute trusted project checks"
+            )
+        elif op == "renew":
             cmd.add_argument("--lease", type=int, default=600)
         else:
             cmd.add_argument("detail")
@@ -80,6 +84,8 @@ def dispatch(p, a: argparse.Namespace) -> dict:
     if a.op == "claim":
         task = board.claim(p, a.worker, a.id, a.lease, role=a.role)
         return task or {"reason": "No eligible work", "exit_code": 2}
+    if a.op == "verify":
+        return gate(p, a)
     if a.op in {"retry", "cancel"}:
         return board.transition(p, a.id, a.op)
     return board.transition(
@@ -91,3 +97,29 @@ def dispatch(p, a: argparse.Namespace) -> dict:
         getattr(a, "detail", None),
         getattr(a, "lease", 600),
     )
+
+
+def gate(p, a: argparse.Namespace) -> dict:
+    import json
+
+    from . import board
+    from .workflow import verify
+
+    task = board.inspect(p, a.id)
+    if (
+        task["action"] not in board.GATES
+        or task["state"] != "running"
+        or (task["worker"], task["attempt"]) != (a.worker, a.attempt)
+    ):
+        raise ValueError("Claim a verification task first and use its current attempt")
+    result = verify(
+        p, argparse.Namespace(check=board.GATES[task["action"]], full=True, run=a.run)
+    )
+    if a.run:
+        proof = {k: result[k] for k in ("scope", "counts", "exit_code")}
+        proof["check"] = task["action"]
+        op = "finish" if result["exit_code"] == 0 else "fail"
+        result["task_state"] = board.transition(
+            p, a.id, op, a.worker, a.attempt, json.dumps(proof), verified=True
+        )["state"]
+    return result

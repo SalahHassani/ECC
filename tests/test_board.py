@@ -71,3 +71,25 @@ def test_bad_jobs(p):
             board.enqueue(p, "test", **options)
     with pytest.raises(ValueError):
         board.enqueue(p, "password = private")
+
+
+def test_gate(p):
+    from pathlib import Path
+
+    from ecc.cli import main
+
+    Path("test_result.py").write_text("def test_bad(): assert False")
+    board.enqueue(p, "Check changes", "pytest")
+    board.enqueue(p, "Publish results", needs=[1])
+    board.claim(p, "ci")
+    with pytest.raises(ValueError):
+        board.transition(p, 1, "finish", "ci", 1, "trust me")
+    assert main(["task", "verify", "1", "ci", "1"]) == 0
+    assert board.get(p, 1)["state"] == "running"
+    assert main(["task", "verify", "1", "ci", "1", "--run"]) == 1
+    assert not board.claim(p, "other")
+    board.transition(p, 1, "retry")
+    board.claim(p, "ci")
+    Path("test_result.py").write_text("def test_ok(): assert True")
+    assert main(["task", "verify", "1", "ci", "2", "--run"]) == 0
+    assert '"passed": 1' in board.claim(p, "other")["inputs"]["1"]

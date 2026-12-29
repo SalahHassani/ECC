@@ -68,3 +68,17 @@ ecc task show 5
 Substitute the new ID. The preview shows the task, not the exact final input. Review the files and prerequisite results first. External dispatch is never part of a default batch. Each invocation requires one explicit task ID and a named program. No shell is added. A successful exit and nonempty output record a completed response. Verify any claims separately. A failure, timeout or sensitive-looking output marks the task failed. The worker checks cancellation while waiting and rejects stale results. A timeout uses the private `verify_timeout` setting.
 
 These processes inherit the current directory, environment, filesystem access and network privileges. They can transmit source code, consume credits and change files. The recursion guard prevents accidental nesting through `ecc work`. It is not a security sandbox. Never place secrets in argv. Local task history can contain source excerpts and responses.
+
+## Gate a handoff on a real check
+
+Give a dependent task a prerequisite with action `pytest`, `cargo-test` or `lint`. The usual `finish` command cannot complete a verification task. A passing run records exit status and parsed counts. A failing run leaves downstream work blocked.
+
+```sh
+ecc task add "Verify parser" --action pytest
+ecc task add "Review results" --after 1 --skill review
+ecc task claim ci --id 1
+ecc task verify 1 ci 1
+ecc task verify 1 ci 1 --run
+```
+
+Use the returned IDs and attempt number. The preview does not execute tests. Only pass `--run` in a trusted checkout. The command runs the full configured check. Results describe that run and do not invalidate automatically on later edits. After failure, fix the problem, retry the task and claim a new attempt. The automatic worker pool never runs project checks.

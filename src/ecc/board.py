@@ -10,7 +10,8 @@ from .project import Project
 from .workflow import route
 
 LOCAL = ("impact", "gaps", "duplicates", "map", "context")
-ACTIONS = (*LOCAL, "manual", "assistant")
+GATES = {"pytest": "tests", "cargo-test": "cargo", "lint": "lint"}
+ACTIONS = (*LOCAL, *GATES, "manual", "assistant")
 
 
 def setup(p: Project) -> None:
@@ -133,6 +134,8 @@ def insert(
     needs = sorted(set(needs or []))
     if assigned:
         identity(assigned)
+    if action in GATES:
+        skill = "tests"
     choice = route(
         p,
         safe(title),
@@ -237,6 +240,8 @@ def transition(
     attempt: int | None = None,
     detail: str | None = None,
     lease: int = 600,
+    *,
+    verified: bool = False,
 ) -> dict:
     with p.db:
         p.db.execute("BEGIN IMMEDIATE")
@@ -256,6 +261,8 @@ def transition(
         elif op in ("renew", "finish", "fail", "note") and state == "running":
             if worker != task["worker"] or attempt != task["attempt"]:
                 raise ValueError("Wrong worker or stale attempt")
+            if op == "finish" and task["action"] in GATES and not verified:
+                raise ValueError("This task requires a passing ecc task verify run")
             if op == "renew":
                 if not 1 <= lease <= 86400:
                     raise ValueError("Invalid lease")
@@ -270,7 +277,7 @@ def transition(
                     )
         else:
             raise ValueError(f"Cannot {op} a {state} task")
-        event(p, job, op, worker, detail)
+        event(p, job, op, worker, None if op == "finish" else detail)
         return get(p, job)
 
 
