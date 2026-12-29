@@ -27,3 +27,18 @@ ecc search "checkLogin" --expand
 Search and map refresh automatically. Run `ecc index --rebuild` to reparse everything. A refresh inventories paths and checks metadata, then reads changed files only. Python uses AST ranges. Other languages use lexical matches. FTS5 searches prefixes, with a substring scan fallback on SQLite builds without FTS5. Results include line ranges, imports and score components. Map reports detected manifests, entry point and framework hints, tests and changed indexed paths.
 
 Git projects must be run at the worktree root. For non-Git directories with a .gitignore, ECC stops to avoid accidentally including ignored content. Edit the TOML shown by `ecc config` to set `exclude = ["internal/*", "*.local.json"]` or change the 512,000 byte file limit. Review your exclusions before indexing. Secret detection is heuristic.
+
+## Prepare a prompt
+
+```sh
+ecc context "fix login" --explain --dry-run
+ecc context "fix login" --budget 2000 --session login
+ecc context "fix login" --expand --budget 6000 --session login
+ecc usage --session login
+```
+
+Plain output is ready to review and copy. `--explain` includes the text, candidate omissions, score components and estimated input size. ECC looks for matching symbols, paths and terms, boosts working changes and adds likely tests and imports of the top hit. It collapses identical excerpts. Candidates are bounded, so inspect the source before relying on an excerpt.
+
+The economy, balanced and deep profiles allow 1,200, 4,000 and 10,000 estimated tokens. Set `profile` in TOML or override with `--budget`. Required task and root AGENTS.md survive a soft overrun. Use `--hard` to fail instead. A positive `session_limit` caps cumulative estimates per session. A dry run refreshes the index without recording usage.
+
+Estimates use UTF-8 bytes divided by three, rounded up. Usage counts generated packages, even if never sent. Task IDs and package fingerprints are hashes. Actual provider usage and costs remain unknown.

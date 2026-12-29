@@ -30,6 +30,14 @@ def parser() -> argparse.ArgumentParser:
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--expand", action="store_true")
+    context = commands.add_parser("context", help="assemble a reviewable task package")
+    context.add_argument("task")
+    context.add_argument("--budget", type=int)
+    context.add_argument("--session", default="default")
+    for flag in ("explain", "expand", "dry-run", "hard"):
+        context.add_argument("--" + flag, action="store_true")
+    usage = commands.add_parser("usage", help="summarize locally prepared packages")
+    usage.add_argument("--session")
     return p
 
 
@@ -46,6 +54,28 @@ def run(project: Project, a: argparse.Namespace) -> dict:
         if a.limit < 1:
             raise ValueError("Use a positive result limit")
         return {"results": rank(project, a.query, a.limit, a.expand)}
+    if a.command in {"context", "usage"}:
+        from .context import package, usage
+
+        if a.command == "usage":
+            return usage(project, a.session)
+        result = package(
+            project, a.task, a.budget, a.session, a.expand, a.dry_run, a.hard
+        )
+        if a.explain:
+            a.json = True
+        elif (
+            not a.json
+            and not a.quiet
+            and (result["needs_review"] or result["over_budget"])
+        ):
+            logging.getLogger(__name__).warning(
+                "Review context (estimated %s/%s tokens, %s omitted). Use --explain.",
+                result["estimated_input"],
+                result["budget"],
+                len(result["omitted"]),
+            )
+        return result
     if a.command == "config":
         return {"path": str(project.config_path), **project.config}
     return project.status()
