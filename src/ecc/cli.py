@@ -95,6 +95,7 @@ def parser() -> argparse.ArgumentParser:
         choices=["tests", "format", "lint", "types", "build", "cargo", "clippy"],
         default="tests",
     )
+    verify.add_argument("--manifest", help="indexed path to a Cargo.toml")
     verify.add_argument("--full", action="store_true")
     verify.add_argument(
         "--run", action="store_true", help="execute trusted project code locally"

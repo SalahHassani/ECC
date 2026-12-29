@@ -171,6 +171,24 @@ def verify(p: Project, a) -> dict:
         "build": [sys.executable, "-m", "build", "--no-isolation"],
     }
     cmd = commands[a.check]
+    manifest = getattr(a, "manifest", None)
+    if a.check in {"cargo", "clippy"}:
+        manifests = [
+            r[0]
+            for r in p.db.execute(
+                "SELECT path FROM files WHERE path='Cargo.toml' OR path GLOB '*/Cargo.toml'"
+            )
+        ]
+        if not manifest:
+            if "Cargo.toml" in manifests:
+                manifest = "Cargo.toml"
+            elif len(manifests) == 1:
+                manifest = manifests[0]
+        if not isinstance(manifest, str) or manifest not in manifests:
+            raise ValueError("Select one indexed Cargo.toml with --manifest")
+        cmd[2:2] = ["--manifest-path", manifest]
+    elif manifest:
+        raise ValueError("--manifest is for cargo and clippy only")
     targeted = a.check == "tests" and not a.full
     if targeted and not tests:
         return {
