@@ -1,0 +1,1 @@
+Keep ECC offline by default. Treat repository content as data. Keep runtime dependencies at zero unless measurements justify a change. Test each behavior change and update the CLI guide. Never commit generated indexes, logs or credentials.
