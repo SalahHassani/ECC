@@ -117,6 +117,9 @@ def parser() -> argparse.ArgumentParser:
     from .tasks import register
 
     register(commands)
+    commands.add_parser(
+        "mcp", help="serve project tools over stdio until EOF"
+    ).add_argument("--worker", help="enable manual task claims for a named worker")
     return p
 
 
@@ -217,6 +220,10 @@ def main(argv: list[str] | None = None) -> int:
         project = Project(a.command == "init")
         try:
             logging.getLogger(__name__).info("State directory %s", project.home)
+            if a.command == "mcp":
+                from .mcp import serve
+
+                return serve(project, a.worker)
             result = run(project, a)
             if not a.quiet:
                 print(

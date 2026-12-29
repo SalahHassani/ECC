@@ -38,3 +38,29 @@ Use `ecc record /path/to/event.json` once per real measurement. The schema below
 ```
 
 Input includes cached tokens. Optional cached, tool and agent counts remain unknown if missing. Never add tool or agent counts to totals without checking whether the provider already included them. The reported section of `ecc usage` aggregates manual entries separately from estimated packages. It cannot independently verify them. Use opaque IDs without private data.
+
+## Local MCP tools
+
+Use `ecc mcp` to let a compatible assistant query an initialized project directly. The process handles one request at a time, opens no port and exits when stdin closes. Configure your client with the absolute path to the installed ECC executable and set its working directory to the project root. For a client accepting a server entry with command, args and cwd, the entry looks like this.
+
+```json
+{
+  "command": "/absolute/path/to/venv/bin/ecc",
+  "args": ["mcp"],
+  "cwd": "/absolute/path/to/project"
+}
+```
+
+Client configuration formats vary. Use a separate process per agent. This implementation targets the [2025-11-25 MCP lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) and [tool calls](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Request frames are limited to 64 KiB. Local protocol tests cover initialization, discovery and calls. Live host compatibility remains unverified.
+
+| Tool | Purpose |
+|---|---|
+| ecc_search | Return up to three ranked excerpts for a query |
+| ecc_impact | Trace consumers and tests for an indexed project file |
+| ecc_context | Assemble a dry-run package under a hard 1,200 estimated token budget |
+| ecc_tasks | List up to 50 queued or running tasks |
+| ecc_claim | Claim a manual task by ID, including any prerequisite reports |
+| ecc_renew | Extend a current lease by ten minutes |
+| ecc_update | Submit a note, finish or fail a claim using its ID and attempt |
+
+The last three tools require `ecc mcp --worker alice`. Each connection can update only its own active claims. Worker names are labels, not authentication. Closing the connection leaves the lease to expire. This interface cannot start subprocess workers, run project tests, modify source files or create tasks. Read tools may refresh private SQLite caches. Responses can contain source code, task titles and notes. Connect only to clients you trust with this data.
