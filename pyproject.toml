@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecc-local"
+version = "0.1.0"
+description = "Local context retrieval for coding assistants"
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = []
+
+[project.scripts]
+ecc = "ecc.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]
+
+[tool.mypy]
+check_untyped_defs = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
