@@ -38,6 +38,41 @@ def parser() -> argparse.ArgumentParser:
         context.add_argument("--" + flag, action="store_true")
     usage = commands.add_parser("usage", help="summarize locally prepared packages")
     usage.add_argument("--session")
+    memory = commands.add_parser(
+        "memory", help="manage local project notes"
+    ).add_subparsers(dest="action", required=True)
+    add = memory.add_parser("add")
+    add.add_argument("content")
+    add.add_argument(
+        "--category",
+        choices=[
+            "decision",
+            "issue",
+            "observation",
+            "solution",
+            "preference",
+            "failure",
+        ],
+        default="decision",
+    )
+    add.add_argument("--topic", default="")
+    add.add_argument("--file", action="append")
+    memory.add_parser("list")
+    memory.add_parser("search").add_argument("query")
+    memory.add_parser("delete").add_argument("id", type=int)
+    memory.add_parser("export")
+    memory.add_parser("import").add_argument("path")
+    memory.add_parser("prune").add_argument("--apply", action="store_true")
+    checkpoint = commands.add_parser(
+        "checkpoint", help="save objective and working state"
+    )
+    checkpoint.add_argument("objective")
+    for field in ("done", "pending", "blocker", "tests", "decision", "next"):
+        checkpoint.add_argument("--" + field, required=field == "next")
+    for name in ("handoff", "resume"):
+        commands.add_parser(name, help="validate the last checkpoint").add_argument(
+            "--size", choices=["micro", "standard", "detailed"], default="standard"
+        )
     return p
 
 
@@ -76,6 +111,10 @@ def run(project: Project, a: argparse.Namespace) -> dict:
                 len(result["omitted"]),
             )
         return result
+    if a.command in {"memory", "checkpoint", "resume", "handoff"}:
+        from .memory import command
+
+        return command(project, a)
     if a.command == "config":
         return {"path": str(project.config_path), **project.config}
     return project.status()

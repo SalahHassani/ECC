@@ -42,3 +42,17 @@ Plain output is ready to review and copy. `--explain` includes the text, candida
 The economy, balanced and deep profiles allow 1,200, 4,000 and 10,000 estimated tokens. Set `profile` in TOML or override with `--budget`. Required task and root AGENTS.md survive a soft overrun. Use `--hard` to fail instead. A positive `session_limit` caps cumulative estimates per session. A dry run refreshes the index without recording usage.
 
 Estimates use UTF-8 bytes divided by three, rounded up. Usage counts generated packages, even if never sent. Task IDs and package fingerprints are hashes. Actual provider usage and costs remain unknown.
+
+## Resume work
+
+```sh
+ecc memory add "Login uses secure cookies" --topic login --file src/auth.py
+ecc memory search login
+ecc checkpoint "Fix login" --done "Reproduced issue" --next "Check expiry" --tests "One failing test"
+ecc handoff --size micro
+ecc --json resume
+```
+
+Replace the example path with an indexed file. A changed reference or branch marks a note stale. Different active values with the same category and topic indicate a possible conflict. Context omits both until resolved. Use `memory delete ID` and add a corrected record. Decisions persist, other notes expire after `retention_days`. Review `memory prune` before using `--apply`.
+
+Plain `memory export` writes current nonconflicting note strings to stdout. Import a reviewed JSON array with `memory import PATH`. Imports become observations without file links. Checkpoints remain private and compare the entire indexed snapshot, branch and commit on resume. Handoffs keep the objective and next action even above the target size. Test results are developer-supplied.

@@ -130,6 +130,18 @@ def package(
                 included.append(
                     {k: hit[k] for k in ("path", "start", "end", "reasons", "score")}
                 )
+        from .memory import records
+
+        for note in records(p, task)[:5]:
+            label = f"Memory #{note['id']}"
+            block = f"\n\n{label} ({note['category']}, unverified)\n{note['content']}"
+            if note["stale"] or note["conflict"]:
+                omitted.append([label, "stale or conflicting"])
+            elif estimate(text + block) > limit:
+                omitted.append([label, "budget"])
+            else:
+                text += block
+                included.append({"memory": note["id"], "score": note["score"]})
         size = estimate(text)
         task_id = hashlib.sha256(task.encode()).hexdigest()[:16]
         digest = hashlib.sha256(text.encode()).hexdigest()
