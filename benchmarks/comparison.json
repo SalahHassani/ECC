@@ -1,0 +1,38 @@
+{
+  "packages": {
+    "upstream": {
+      "files": 3060,
+      "unpacked_bytes": 22852884,
+      "archive_bytes": 8221753
+    },
+    "local": {
+      "files": 17,
+      "unpacked_bytes": 55100,
+      "archive_bytes": 23353
+    }
+  },
+  "memory_search": {
+    "upstream": {
+      "median_ms": 110.32,
+      "p95_ms": 131.44,
+      "median_peak_kib": 64576
+    },
+    "local": {
+      "median_ms": 146.08,
+      "p95_ms": 183.5,
+      "median_peak_kib": 20864
+    }
+  },
+  "help": {
+    "upstream": {
+      "median_ms": 98.61,
+      "p95_ms": 108.67,
+      "median_peak_kib": 55304
+    },
+    "local": {
+      "median_ms": 87.49,
+      "p95_ms": 110.1,
+      "median_peak_kib": 14968
+    }
+  }
+}
