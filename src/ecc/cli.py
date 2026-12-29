@@ -73,6 +73,24 @@ def parser() -> argparse.ArgumentParser:
         commands.add_parser(name, help="validate the last checkpoint").add_argument(
             "--size", choices=["micro", "standard", "detailed"], default="standard"
         )
+    route = commands.add_parser("route", help="explain the selected role and skill")
+    route.add_argument("task")
+    route.add_argument("--skill")
+    context.add_argument("--skill", help="override automatic routing")
+    commands.add_parser("skills", help="inspect activation rules and instructions")
+    commands.add_parser("agents", help="list single-session roles")
+    verify = commands.add_parser(
+        "verify", help="preview checks, execute only with --run"
+    )
+    verify.add_argument(
+        "--check",
+        choices=["tests", "format", "lint", "types", "build"],
+        default="tests",
+    )
+    verify.add_argument("--full", action="store_true")
+    verify.add_argument(
+        "--run", action="store_true", help="execute trusted project code locally"
+    )
     return p
 
 
@@ -95,7 +113,7 @@ def run(project: Project, a: argparse.Namespace) -> dict:
         if a.command == "usage":
             return usage(project, a.session)
         result = package(
-            project, a.task, a.budget, a.session, a.expand, a.dry_run, a.hard
+            project, a.task, a.budget, a.session, a.expand, a.dry_run, a.hard, a.skill
         )
         if a.explain:
             a.json = True
@@ -115,6 +133,16 @@ def run(project: Project, a: argparse.Namespace) -> dict:
         from .memory import command
 
         return command(project, a)
+    if a.command in {"verify", "route", "skills", "agents"}:
+        from .workflow import ROLES, registry, route, verify
+
+        if a.command == "verify":
+            return verify(project, a)
+        if a.command == "route":
+            return route(project, a.task, a.skill)
+        if a.command == "skills":
+            return registry(project)
+        return {"roles": ROLES}
     if a.command == "config":
         return {"path": str(project.config_path), **project.config}
     return project.status()

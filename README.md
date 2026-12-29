@@ -56,3 +56,26 @@ ecc --json resume
 Replace the example path with an indexed file. A changed reference or branch marks a note stale. Different active values with the same category and topic indicate a possible conflict. Context omits both until resolved. Use `memory delete ID` and add a corrected record. Decisions persist, other notes expire after `retention_days`. Review `memory prune` before using `--apply`.
 
 Plain `memory export` writes current nonconflicting note strings to stdout. Import a reviewed JSON array with `memory import PATH`. Imports become observations without file links. Checkpoints remain private and compare the entire indexed snapshot, branch and commit on resume. Handoffs keep the objective and next action even above the target size. Test results are developer-supplied.
+
+## Route and verify
+
+```sh
+ecc route "fix a failing test"
+ecc skills
+ecc agents
+ecc context "check login" --skill review
+ecc verify
+ecc verify --full --run
+ecc verify --check lint --run
+```
+
+Routing picks the first matching keyword rule, with an exploration fallback. Only one role and one short instruction enter the prompt. Add a table like the following to `skills.toml` beside your private config to extend or override skills.
+
+```toml
+[database]
+role = "reviewer"
+keywords = "schema migration"
+instruction = "Check downgrade behavior and migration tests."
+```
+
+Verification previews by default. Targeting matches changed indexed paths to Python test filenames. No match returns exit 2. Use `--full` for the whole pytest suite. Checks also include Ruff lint and format, mypy types and Python build (requires the optional build package). Install tools in the environment running ECC. Only use `--run` in trusted projects. Tests and build tools execute project code with your permissions. Output includes exit status, parsed counts and a bounded tail. Set `verify_timeout` in seconds and optionally `refresh_after_verify = true` to reindex after verification.

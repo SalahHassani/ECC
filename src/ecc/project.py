@@ -12,6 +12,7 @@ exclude = []
 session_limit = 0
 retention_days = 90
 verify_timeout = 120
+refresh_after_verify = false
 """
 PROFILES = {"economy": 1200, "balanced": 4000, "deep": 10000}
 
@@ -59,7 +60,7 @@ class Project:
         for key, value in loaded.items():
             if key not in self.config or type(value) is not type(self.config[key]):
                 raise ValueError(f"Unknown or invalid setting: {key}")
-            if isinstance(value, int) and value < (0 if key == "session_limit" else 1):
+            if type(value) is int and value < (0 if key == "session_limit" else 1):
                 raise ValueError(f"Invalid limit: {key}")
             self.config[key] = value
         if self.config["profile"] not in PROFILES or not all(
