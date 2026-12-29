@@ -1,6 +1,6 @@
 import os
 import re
-from fnmatch import fnmatch
+from fnmatch import fnmatch, translate
 from pathlib import Path
 
 from .project import Project, git
@@ -65,6 +65,7 @@ PRIVATE = (
     ".netrc",
     ".npmrc",
 )
+PRIVATE_NAME = re.compile("|".join(map(translate, PRIVATE)), re.I)
 SENSITIVE = re.compile(r"""(?ix)
     -----BEGIN\s+(?:[A-Z0-9 ]+\s+)?PRIVATE\s+KEY-----
     |(?:sk-|github_pat_|gh[pousr]_|AKIA|xox[baprs]-)[\w-]{12,}
@@ -85,12 +86,9 @@ def clean(text: str) -> str:
 def excluded(path: Path, p: Project) -> bool:
     name = path.as_posix()
     return (
-        any(
-            part.lower() in SKIP or any(fnmatch(part.lower(), pat) for pat in PRIVATE)
-            for part in path.parts
-        )
+        any(part.lower() in SKIP or PRIVATE_NAME.match(part) for part in path.parts)
         or any(fnmatch(name, pat) for pat in p.config["exclude"])
-        or any(not c.isprintable() for c in name)
+        or not name.isprintable()
         or bool(SENSITIVE.search(name))
     )
 

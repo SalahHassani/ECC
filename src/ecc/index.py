@@ -64,6 +64,10 @@ def schema(db: sqlite3.Connection) -> bool:
     db.execute("""CREATE TABLE IF NOT EXISTS files(
         path TEXT PRIMARY KEY,stamp TEXT,digest TEXT,language TEXT,
         symbols TEXT,imports TEXT,body TEXT)""")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS definitions(name TEXT,path TEXT,PRIMARY KEY(path,name))"
+    )
+    db.execute("CREATE INDEX IF NOT EXISTS symbol_names ON definitions(name)")
     try:
         db.execute(
             "CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(path,body)"
@@ -90,7 +94,7 @@ def update(p: Project, rebuild: bool = False) -> dict:
             if st.st_size > p.config["max_bytes"]:
                 continue
             name = path.as_posix()
-            stamp = f"{st.st_ino}:{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}"
+            stamp = f"v2:{int(fts)}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}"
             if not rebuild and old.get(name) == stamp:
                 unchanged += 1
                 del old[name]
@@ -106,6 +110,11 @@ def update(p: Project, rebuild: bool = False) -> dict:
                 continue
             digest = hashlib.sha256(raw).hexdigest()
             symbols, imports = analyze(path, body)
+            db.execute("DELETE FROM definitions WHERE path=?", (name,))
+            db.executemany(
+                "INSERT OR IGNORE INTO definitions VALUES (?,?)",
+                ((symbol[0].lower(), name) for symbol in symbols),
+            )
             if fts and name in old:
                 db.execute(
                     "DELETE FROM search_index WHERE rowid=(SELECT rowid FROM files WHERE path=?)",
@@ -131,6 +140,7 @@ def update(p: Project, rebuild: bool = False) -> dict:
             count += 1
             old.pop(name, None)
         for name in old:
+            db.execute("DELETE FROM definitions WHERE path=?", (name,))
             if fts:
                 db.execute(
                     "DELETE FROM search_index WHERE rowid=(SELECT rowid FROM files WHERE path=?)",

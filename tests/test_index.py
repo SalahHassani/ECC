@@ -110,3 +110,15 @@ def test_worktree(project, monkeypatch):
         assert not search.rank(other, "second")
     finally:
         other.db.close()
+
+
+def test_common_symbol_beats_references(project):
+    for i in range(260):
+        Path(f"reference{i}.py").write_text("login()")
+    Path("z.py").write_text("def login():\n" + "    pass\n" * 40)
+    index.update(project)
+    result = search.rank(project, "login")[0]
+    assert result["path"] == "z.py" and result["partial"]
+    Path("z.py").unlink()
+    index.update(project)
+    assert project.db.execute("SELECT COUNT(*) FROM definitions").fetchone()[0] == 0

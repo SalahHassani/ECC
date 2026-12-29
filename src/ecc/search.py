@@ -22,15 +22,20 @@ def terms(query: str) -> list[str]:
 def rank(p: Project, query: str, limit: int = 12, expand: bool = False) -> list[dict]:
     words = terms(query)
     if not words:
-        return []
+        words = re.findall(r"\w+", query.lower())[:24]
+        if not words:
+            return []
     db = p.db
     changed = changes()
     if schema(db):
         expr = " OR ".join('"' + w + '"*' for w in words)
+        marks = ",".join("?" for _ in words)
         rows = db.execute(
-            """SELECT f.* FROM search_index JOIN files f ON f.rowid=search_index.rowid
-            WHERE search_index MATCH ? ORDER BY rank LIMIT 250""",
-            (expr,),
+            f"""WITH matches AS (
+            SELECT rowid FROM search_index WHERE search_index MATCH ? ORDER BY rank LIMIT 250
+            ) SELECT * FROM files WHERE rowid IN (SELECT rowid FROM matches)
+            OR path IN (SELECT path FROM definitions WHERE name IN ({marks}))""",
+            (expr, *words),
         )
     else:
         rows = db.execute("SELECT * FROM files")
@@ -70,12 +75,15 @@ def rank(p: Project, query: str, limit: int = 12, expand: bool = False) -> list[
             exact[2] if exact and exact[2] > line and not expand else line + radius,
             line + radius * 2,
         )
+        excerpt = "\n".join(lines[start - 1 : end])
+        clipped = len(excerpt) > 8000 or bool(exact and exact[2] > end)
         results.append(
             {
                 "path": path,
                 "start": start,
                 "end": end,
-                "excerpt": "\n".join(lines[start - 1 : end])[:8000],
+                "excerpt": excerpt[:8000],
+                "partial": clipped,
                 "reasons": why,
                 "score": sum(why.values()),
                 "imports": json.loads(row["imports"]),

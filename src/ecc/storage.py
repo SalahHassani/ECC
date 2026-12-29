@@ -24,6 +24,7 @@ def clean_index(p: Project, apply: bool) -> dict:
         with p.db:
             p.db.execute("BEGIN IMMEDIATE")
             p.db.execute("DROP TABLE IF EXISTS search_index")
+            p.db.execute("DROP TABLE IF EXISTS definitions")
             p.db.execute("DROP TABLE IF EXISTS files")
         p.db.execute("VACUUM")
     return {

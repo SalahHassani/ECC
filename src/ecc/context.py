@@ -124,6 +124,8 @@ def package(
             path = hit["path"]
             snippet = hit["excerpt"].strip("\n")
             kind = "Test" if hit["test"] else "Source"
+            if hit.get("partial"):
+                snippet += "\n[excerpt truncated, inspect source]"
             block = f"\n\n{kind} {path}:{hit['start']}-{hit['end']}\n{snippet}"
             if path == "AGENTS.md" or snippet.strip() in seen:
                 omitted.append([path, "duplicate"])
