@@ -1,11 +1,16 @@
+from __future__ import annotations
+
 import argparse
 import json
 import logging
 import sqlite3
 import subprocess
+from typing import TYPE_CHECKING
 
 from . import __version__
-from .project import Project
+
+if TYPE_CHECKING:
+    from .project import Project
 
 
 def parser() -> argparse.ArgumentParser:
@@ -95,6 +100,12 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "record", help="record normalized provider usage JSON"
     ).add_argument("path")
+    commands.add_parser(
+        "backup", help="write a verified private SQLite snapshot"
+    ).add_argument("path")
+    commands.add_parser("clean", help="remove the derived index only").add_argument(
+        "--apply", action="store_true"
+    )
     return p
 
 
@@ -157,6 +168,14 @@ def run(project: Project, a: argparse.Namespace) -> dict:
             if a.command == "providers"
             else measured(project, path=a.path)
         )
+    if a.command in {"backup", "clean"}:
+        from .storage import backup, clean_index
+
+        return (
+            backup(project, a.path)
+            if a.command == "backup"
+            else clean_index(project, a.apply)
+        )
     if a.command == "config":
         return {"path": str(project.config_path), **project.config}
     return project.status()
@@ -164,6 +183,8 @@ def run(project: Project, a: argparse.Namespace) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     a = parser().parse_args(argv)
+    from .project import Project
+
     logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING)
     try:
         project = Project(a.command == "init")
