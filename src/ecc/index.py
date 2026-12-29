@@ -1,0 +1,200 @@
+import ast
+import hashlib
+import json
+import re
+import sqlite3
+from collections import Counter
+from pathlib import Path
+
+from .privacy import SENSITIVE, candidates
+from .project import Project, git
+
+LANG = {
+    ".py": "Python",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".md": "Markdown",
+    ".toml": "TOML",
+    ".json": "JSON",
+    ".yml": "YAML",
+    ".yaml": "YAML",
+    ".txt": "Text",
+    ".mjs": "JavaScript",
+    ".rs": "Rust",
+    ".go": "Go",
+    ".css": "CSS",
+    ".html": "HTML",
+}
+DECL = re.compile(
+    r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:class|function|const|interface|type|def|fn|func)\s+(\w+)"
+)
+IMPORT = re.compile(r"""(?:from\s+|require\(|import\s+)['"]([^'"]+)""")
+
+
+def analyze(path: Path, body: str) -> tuple[list, list]:
+    symbols = []
+    imports: list[str] = []
+    if path.suffix == ".py":
+        try:
+            for node in ast.walk(ast.parse(body)):
+                if isinstance(
+                    node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+                ):
+                    symbols.append([node.name, node.lineno, node.end_lineno])
+                elif isinstance(node, ast.Import):
+                    imports.extend(n.name for n in node.names)
+                elif isinstance(node, ast.ImportFrom):
+                    imports.extend(
+                        [node.module] if node.module else [n.name for n in node.names]
+                    )
+            return symbols, imports
+        except (SyntaxError, ValueError, RecursionError):
+            pass
+    for i, line in enumerate(body.splitlines(), 1):
+        if match := DECL.match(line):
+            symbols.append([match[1], i, i])
+        if dep := IMPORT.search(line):
+            imports.append(dep[1])
+    return symbols, imports
+
+
+def schema(db: sqlite3.Connection) -> bool:
+    db.execute("""CREATE TABLE IF NOT EXISTS files(
+        path TEXT PRIMARY KEY,stamp TEXT,digest TEXT,language TEXT,
+        symbols TEXT,imports TEXT,body TEXT)""")
+    try:
+        db.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(path,body)"
+        )
+    except sqlite3.OperationalError as exc:
+        if "no such module" not in str(exc):
+            raise
+        return False
+    return True
+
+
+def update(p: Project, rebuild: bool = False) -> dict:
+    db = p.db
+    fts = schema(db)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        old = dict(db.execute("SELECT path,stamp FROM files"))
+        count = unchanged = 0
+        for path in candidates(p):
+            suffix = path.suffix.lower()
+            if suffix not in LANG:
+                continue
+            st = path.stat()
+            if st.st_size > p.config["max_bytes"]:
+                continue
+            name = path.as_posix()
+            stamp = f"{st.st_ino}:{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}"
+            if not rebuild and old.get(name) == stamp:
+                unchanged += 1
+                del old[name]
+                continue
+            raw = path.read_bytes()
+            if b"\0" in raw or len(raw) > p.config["max_bytes"]:
+                continue
+            try:
+                body = raw.decode()
+            except UnicodeDecodeError:
+                continue
+            if SENSITIVE.search(body):
+                continue
+            digest = hashlib.sha256(raw).hexdigest()
+            symbols, imports = analyze(path, body)
+            if fts and name in old:
+                db.execute(
+                    "DELETE FROM search_index WHERE rowid=(SELECT rowid FROM files WHERE path=?)",
+                    (name,),
+                )
+            cursor = db.execute(
+                "INSERT OR REPLACE INTO files VALUES (?,?,?,?,?,?,?)",
+                (
+                    name,
+                    stamp,
+                    digest,
+                    LANG[suffix],
+                    json.dumps(symbols),
+                    json.dumps(imports),
+                    body,
+                ),
+            )
+            if fts:
+                db.execute(
+                    "INSERT INTO search_index(rowid,path,body) VALUES(?,?,?)",
+                    (cursor.lastrowid, name, body),
+                )
+            count += 1
+            old.pop(name, None)
+        for name in old:
+            if fts:
+                db.execute(
+                    "DELETE FROM search_index WHERE rowid=(SELECT rowid FROM files WHERE path=?)",
+                    (name,),
+                )
+            db.execute("DELETE FROM files WHERE path=?", (name,))
+    return {
+        "indexed": count,
+        "unchanged": unchanged,
+        "removed": len(old),
+        "backend": "fts5" if fts else "scan",
+    }
+
+
+def changes() -> set[str]:
+    return set(
+        filter(
+            None,
+            (
+                (
+                    git("diff", "--no-ext-diff", "--name-only", "-z", "HEAD")
+                    or git("ls-files", "-m", "-z")
+                    or ""
+                )
+                + "\0"
+                + (git("ls-files", "--others", "--exclude-standard", "-z") or "")
+            ).split("\0"),
+        )
+    )
+
+
+def is_test(path: str) -> bool:
+    return bool(re.search(r"(^|/)(tests?/|test_)|[._](test|spec)\.|_test\.", path))
+
+
+def overview(p: Project) -> dict:
+    rows = p.db.execute(
+        "SELECT path,language,imports FROM files ORDER BY path"
+    ).fetchall()
+    paths = [r["path"] for r in rows]
+    deps = {d.split(".")[0] for r in rows for d in json.loads(r["imports"])}
+    return {
+        "languages": dict(Counter(r["language"] for r in rows)),
+        "framework_hints": sorted(
+            deps & {"react", "vue", "django", "flask", "fastapi", "pytest", "next"}
+        ),
+        "manifests": [
+            n
+            for n in paths
+            if Path(n).name
+            in {
+                "pyproject.toml",
+                "package.json",
+                "requirements.txt",
+                "Cargo.toml",
+                "go.mod",
+            }
+        ],
+        "entry_points": [
+            n
+            for n in paths
+            if Path(n).stem in {"main", "__main__", "index", "app", "server"}
+        ],
+        "tests": [n for n in paths if is_test(n)],
+        "changed": sorted(changes().intersection(paths)),
+        "files": paths,
+    }

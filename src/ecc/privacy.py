@@ -1,0 +1,128 @@
+import os
+import re
+from fnmatch import fnmatch
+from pathlib import Path
+
+from .project import Project, git
+
+SKIP = {
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "node_modules",
+    "vendor",
+    "__pycache__",
+    "target",
+    "build",
+    "dist",
+    "coverage",
+    ".next",
+    ".cache",
+    ".ecc",
+    ".ssh",
+    ".aws",
+    ".azure",
+    ".gnupg",
+    ".kube",
+    ".config",
+    ".codex",
+    ".npm",
+    ".terraform",
+    "site-packages",
+}
+PRIVATE = (
+    ".env*",
+    "*.env*",
+    "*credential*",
+    "*secret*",
+    "*password*",
+    "*passwd*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.jks",
+    "*.kdbx",
+    "id_rsa*",
+    "id_ed25519*",
+    "*token.json",
+    "*passport*",
+    "*identity*",
+    "*.min.*",
+    "*.generated.*",
+    "*-lock.json",
+    "*.map",
+    "*.lock",
+    "*service_account*",
+    "auth.json",
+    ".netrc",
+    ".npmrc",
+)
+SENSITIVE = re.compile(r"""(?ix)
+    -----BEGIN\s+(?:[A-Z0-9 ]+\s+)?PRIVATE\s+KEY-----
+    |(?:sk-|github_pat_|gh[pousr]_|AKIA|xox[baprs]-)[\w-]{12,}
+    |(?:password|passwd|secret|api[_-]?key|token|authorization|access[_-]?key)[\x22']?\s*[:=]\s*\S+
+    |bearer\s+\S+|://[^/\s:]+:[^/\s@]+@
+""")
+
+
+def clean(text: str) -> str:
+    if "PRIVATE KEY-----" in text.upper():
+        return "[redacted key material]"
+    return "".join(
+        "[redacted]\n" if SENSITIVE.search(line) else line
+        for line in text.splitlines(True)
+    )
+
+
+def excluded(path: Path, p: Project) -> bool:
+    name = path.as_posix()
+    return (
+        any(
+            part.lower() in SKIP or any(fnmatch(part.lower(), pat) for pat in PRIVATE)
+            for part in path.parts
+        )
+        or any(fnmatch(name, pat) for pat in p.config["exclude"])
+        or any(not c.isprintable() for c in name)
+        or bool(SENSITIVE.search(name))
+    )
+
+
+def candidates(p: Project):
+    top = git("rev-parse", "--show-toplevel")
+    if top:
+        if Path(top) != p.root:
+            raise ValueError("Run from the Git worktree root")
+        names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        ignored = git("ls-files", "-z", "--cached", "--ignored", "--exclude-standard")
+        if names is None or ignored is None:
+            raise ValueError("Cannot determine Git exclusions")
+        for name in sorted(set(names.split("\0")) - set(ignored.split("\0"))):
+            path = Path(name)
+            if path.is_absolute() or ".." in path.parts or excluded(path, p):
+                continue
+            if any(parent.is_symlink() for parent in path.parents) or path.is_symlink():
+                continue
+            if path.is_file():
+                yield path
+        return
+    if Path(".git").exists():
+        raise ValueError("Git unavailable or repository inaccessible")
+    for folder, dirs, files in os.walk("."):
+        base = Path(folder)
+        if (base / ".gitignore").exists():
+            raise ValueError("Initialize Git to apply .gitignore safely")
+        dirs[:] = [
+            d
+            for d in dirs
+            if not excluded(base / d, p)
+            and not (base / d / ".git").exists()
+            and not (base / d).is_symlink()
+            and (base / d).absolute() != p.home
+        ]
+        for name in files:
+            path = base / name
+            if not excluded(path, p) and not path.is_symlink() and path.is_file():
+                yield path

@@ -23,10 +23,29 @@ def parser() -> argparse.ArgumentParser:
         "config": "show effective configuration",
     }.items():
         commands.add_parser(name, help=help_text)
+    index = commands.add_parser("index", help="refresh changed files")
+    index.add_argument("--rebuild", action="store_true")
+    commands.add_parser("map", help="summarize the project")
+    search = commands.add_parser("search", help="rank indexed excerpts")
+    search.add_argument("query")
+    search.add_argument("--limit", type=int, default=10)
+    search.add_argument("--expand", action="store_true")
     return p
 
 
 def run(project: Project, a: argparse.Namespace) -> dict:
+    if a.command in {"index", "search", "map"}:
+        from .index import overview, update
+        from .search import rank
+
+        if a.command == "index":
+            return update(project, a.rebuild)
+        update(project)
+        if a.command == "map":
+            return overview(project)
+        if a.limit < 1:
+            raise ValueError("Use a positive result limit")
+        return {"results": rank(project, a.query, a.limit, a.expand)}
     if a.command == "config":
         return {"path": str(project.config_path), **project.config}
     return project.status()
