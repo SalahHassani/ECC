@@ -6,8 +6,9 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
-from .privacy import SENSITIVE, candidates
+from .privacy import SENSITIVE
 from .project import Project, git
+from .scanner import inventory, python_stamp
 
 LANG = {
     ".py": "Python",
@@ -86,19 +87,21 @@ def update(p: Project, rebuild: bool = False) -> dict:
         db.execute("BEGIN IMMEDIATE")
         old = dict(db.execute("SELECT path,stamp FROM files"))
         count = unchanged = 0
-        for path in candidates(p):
+        scanner, entries = inventory(p, LANG)
+        for path, metadata in entries:
+            if metadata == "-" or int(metadata.split(":")[1]) > p.config["max_bytes"]:
+                continue
             suffix = path.suffix.lower()
-            if suffix not in LANG:
-                continue
-            st = path.stat()
-            if st.st_size > p.config["max_bytes"]:
-                continue
             name = path.as_posix()
-            stamp = f"v2:{int(fts)}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}"
+            stamp = f"v2:{int(fts)}:{metadata}"
             if not rebuild and old.get(name) == stamp:
                 unchanged += 1
                 del old[name]
                 continue
+            if scanner == "rust" and python_stamp(path) != metadata:
+                raise ValueError(
+                    "File metadata changed during scanning. Retry indexing."
+                )
             raw = path.read_bytes()
             if b"\0" in raw or len(raw) > p.config["max_bytes"]:
                 continue
@@ -148,6 +151,7 @@ def update(p: Project, rebuild: bool = False) -> dict:
                 )
             db.execute("DELETE FROM files WHERE path=?", (name,))
     return {
+        "scanner": scanner,
         "indexed": count,
         "unchanged": unchanged,
         "removed": len(old),

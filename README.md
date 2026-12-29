@@ -107,3 +107,17 @@ instruction = "Check downgrade behavior and migration tests."
 Verification previews by default. Targeting matches changed indexed paths to Python test filenames. No match returns exit 2. Use `--full` for the whole pytest suite. Checks also include Ruff lint and format, mypy types and Python build (requires the optional build package). Install tools in the environment running ECC. Only use `--run` in trusted projects. Tests and build tools execute project code with your permissions. Output includes exit status, parsed counts and a bounded tail. Set `verify_timeout` in seconds and optionally `refresh_after_verify = true` to reindex after verification.
 
 See [assistant handoff and accounting](docs/integrations.md) for Codex, Claude Code and other CLIs.
+
+## Optional Rust scanner
+
+For large Git worktrees on Linux, build a dependency-free helper from this checkout.
+
+```sh
+cargo build --manifest-path native/Cargo.toml --release --locked --offline
+export ECC_SCANNER="$PWD/native/target/release/ecc-scan"
+ecc index
+```
+
+Set this variable only to an absolute, trusted executable. The helper batches inode, size and timestamp checks. It receives filtered paths and reads metadata only. Python validates changed paths before reading contents. Missing or incompatible helpers fall back to Python. Unset the variable to disable it. The wheel remains pure Python.
+
+On a Linux fixture of 5,000 unchanged Rust files across 20 Git subdirectories, median refresh time was 414.90 ms in Python and 172.79 ms with the helper across ten alternating pairs. The release executable measured 297,624 bytes. Reproduce from the checkout with `python benchmarks/scanner.py`. This measures warm refreshes only.

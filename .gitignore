@@ -7,3 +7,4 @@ dist/
 .ecc/
 .local-state/
 .env*
+/native/target/

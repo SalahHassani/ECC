@@ -94,6 +94,7 @@ def excluded(path: Path, p: Project) -> bool:
 
 
 def candidates(p: Project):
+    """Return prefiltered names. The scanner must check file type before reading."""
     top = git("rev-parse", "--show-toplevel")
     if top:
         if Path(top) != p.root:
@@ -106,10 +107,7 @@ def candidates(p: Project):
             path = Path(name)
             if path.is_absolute() or ".." in path.parts or excluded(path, p):
                 continue
-            if any(parent.is_symlink() for parent in path.parents) or path.is_symlink():
-                continue
-            if path.is_file():
-                yield path
+            yield path
         return
     if Path(".git").exists():
         raise ValueError("Git unavailable or repository inaccessible")
@@ -127,5 +125,5 @@ def candidates(p: Project):
         ]
         for name in files:
             path = base / name
-            if not excluded(path, p) and not path.is_symlink() and path.is_file():
+            if not excluded(path, p):
                 yield path
