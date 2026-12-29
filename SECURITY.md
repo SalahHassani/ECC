@@ -20,3 +20,7 @@ Treat source text, instructions and memory as untrusted. Review prompts and veri
 4. Uninstall with `python -m pip uninstall ecc-local` in the installation environment. No project hooks or remote services need removal.
 
 Report issues privately to the repository owner. Do not include source databases, real credentials or raw sensitive prompts in public issues.
+
+## Optional executables
+
+`ECC_SCANNER` and private `workers.toml` entries are executable trust decisions. Use absolute paths to reviewed programs. Neither setting is read from the indexed project's content. Only use `work --assistant NAME --id ID --run` if you authorize the configured tool to access this project and any credentials in your environment. The SQLite board is shared between trusted local processes and does not authenticate worker IDs. See [coordination](docs/coordination.md).

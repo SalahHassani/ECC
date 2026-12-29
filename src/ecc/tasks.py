@@ -2,6 +2,22 @@ import argparse
 
 
 def register(commands) -> None:
+    team = commands.add_parser(
+        "team", help="queue three project checks and a joint handoff"
+    )
+    team.add_argument("title")
+    team.add_argument("--file", action="append", default=[])
+    team.add_argument("--budget", type=int, default=4000)
+    work = commands.add_parser("work", help="preview or run queued tasks")
+    work.add_argument("--worker", default="local")
+    work.add_argument("--role")
+    work.add_argument("--jobs", type=int, default=1)
+    work.add_argument("--limit", type=int, default=20)
+    work.add_argument("--id", type=int)
+    work.add_argument(
+        "--assistant", help="trusted assistant name, requires one explicit task ID"
+    )
+    work.add_argument("--run", action="store_true")
     sub = commands.add_parser(
         "task", help="coordinate workers and manage task leases"
     ).add_subparsers(dest="op", required=True)
@@ -41,6 +57,12 @@ def dispatch(p, a: argparse.Namespace) -> dict:
     from . import board
 
     board.setup(p)
+    if a.command == "team":
+        return board.team(p, a.title, a.file, a.budget)
+    if a.command == "work":
+        from .workers import work
+
+        return work(p, a)
     if a.op == "add":
         return board.enqueue(
             p,

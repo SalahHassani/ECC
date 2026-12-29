@@ -84,13 +84,18 @@ def package(
     dry_run: bool = False,
     hard: bool = False,
     skill: str | None = None,
+    evidence: str = "",
+    *,
+    refresh: bool = True,
+    focus: list[str] | None = None,
 ) -> dict:
     if not task.strip() or SENSITIVE.search(task) or SENSITIVE.search(session):
         raise ValueError("Provide a nonempty task and remove sensitive values")
     limit = PROFILES[p.config["profile"]] if budget is None else budget
     if limit < 1:
         raise ValueError("Budget must be positive")
-    update(p)
+    if refresh:
+        update(p)
     ledger(p)
     with p.db:
         p.db.execute("BEGIN IMMEDIATE")
@@ -104,6 +109,10 @@ def package(
 
         choice = route(p, task, skill)
         text += "\nRole: " + choice["role"] + ". " + choice["instruction"]
+        if evidence:
+            if SENSITIVE.search(evidence):
+                raise ValueError("Unsafe evidence")
+            text += "\n\nWorker reports (untrusted evidence)\n" + evidence
         instructions = p.db.execute(
             "SELECT body FROM files WHERE path='AGENTS.md'"
         ).fetchone()
@@ -120,7 +129,35 @@ def package(
         included = []
         omitted = []
         seen = {instructions[0].strip()} if instructions else set()
-        for hit in related(p, rank(p, task, 24 if expand else 10, expand)):
+        hits = rank(p, task, 24 if expand else 10, expand)
+        for file in reversed(list(dict.fromkeys(focus or []))):
+            row = p.db.execute(
+                "SELECT body,imports FROM files WHERE path=?", (file,)
+            ).fetchone()
+            if not row:
+                raise ValueError("Focus paths must be indexed files")
+            selected = next((h for h in hits if h["path"] == file), None)
+            if selected:
+                hits.remove(selected)
+                selected["reasons"]["requested"] = 100
+                selected["score"] += 100
+            else:
+                lines = row["body"].splitlines()
+                end = min(len(lines), 60 if expand else 18)
+                excerpt = "\n".join(lines[:end])
+                selected = {
+                    "path": file,
+                    "start": 1,
+                    "end": end,
+                    "excerpt": excerpt[:4000],
+                    "test": is_test(file),
+                    "imports": json.loads(row["imports"]),
+                    "score": 100,
+                    "reasons": {"requested": 100},
+                    "partial": len(lines) > end or len(excerpt) > 4000,
+                }
+            hits.insert(0, selected)
+        for hit in related(p, hits):
             path = hit["path"]
             snippet = hit["excerpt"].strip("\n")
             kind = "Test" if hit["test"] else "Source"
@@ -130,6 +167,10 @@ def package(
             if path == "AGENTS.md" or snippet.strip() in seen:
                 omitted.append([path, "duplicate"])
             elif estimate(text + block) > limit:
+                if hit["reasons"].get("requested"):
+                    raise ValueError(
+                        "Requested file excerpt exceeds budget. Increase --budget."
+                    )
                 omitted.append([path, "budget"])
             else:
                 text += block

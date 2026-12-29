@@ -85,7 +85,34 @@ def get(p: Project, job: int) -> dict:
     return data
 
 
-def enqueue(
+def enqueue(p: Project, *args, **kwargs) -> dict:
+    with p.db:
+        p.db.execute("BEGIN IMMEDIATE")
+        return insert(p, *args, **kwargs)
+
+
+def team(p: Project, title: str, files: list[str], budget: int) -> dict:
+    with p.db:
+        p.db.execute("BEGIN IMMEDIATE")
+        tasks = [
+            insert(p, "Trace affected tests", "impact", files),
+            insert(p, "Find files without test links", "gaps"),
+            insert(p, "Locate duplicate sources", "duplicates"),
+        ]
+        tasks.append(
+            insert(
+                p,
+                title,
+                "context",
+                files,
+                needs=[t["id"] for t in tasks],
+                budget=budget,
+            )
+        )
+        return {"tasks": tasks, "final": tasks[-1]["id"]}
+
+
+def insert(
     p: Project,
     title: str,
     action: str = "manual",
@@ -111,29 +138,27 @@ def enqueue(
         safe(title),
         skill or (action if action in ("impact", "duplicates", "gaps") else None),
     )
-    with p.db:
-        p.db.execute("BEGIN IMMEDIATE")
-        for job in needs:
-            if get(p, job)["state"] == "cancelled":
-                raise ValueError("Dependency cancelled")
-        job_id = p.db.execute(
-            """INSERT INTO jobs(title,action,skill,role,priority,budget,assigned,files,needs)
-            VALUES(?,?,?,?,?,?,?,?,?)""",
-            (
-                title,
-                action,
-                choice["skill"],
-                choice["role"],
-                priority,
-                budget,
-                assigned,
-                json.dumps(files),
-                json.dumps(needs),
-            ),
-        ).lastrowid
-        assert job_id is not None
-        event(p, job_id, "created")
-        return get(p, job_id)
+    for job in needs:
+        if get(p, job)["state"] == "cancelled":
+            raise ValueError("Dependency cancelled")
+    job_id = p.db.execute(
+        """INSERT INTO jobs(title,action,skill,role,priority,budget,assigned,files,needs)
+        VALUES(?,?,?,?,?,?,?,?,?)""",
+        (
+            title,
+            action,
+            choice["skill"],
+            choice["role"],
+            priority,
+            budget,
+            assigned,
+            json.dumps(files),
+            json.dumps(needs),
+        ),
+    ).lastrowid
+    assert job_id is not None
+    event(p, job_id, "created")
+    return get(p, job_id)
 
 
 def overlaps(left: list[str], right: list[str]) -> bool:

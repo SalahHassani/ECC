@@ -37,6 +37,9 @@ def parser() -> argparse.ArgumentParser:
     search.add_argument("--expand", action="store_true")
     context = commands.add_parser("context", help="assemble a reviewable task package")
     context.add_argument("task")
+    context.add_argument(
+        "--file", action="append", help="prioritize a required indexed file"
+    )
     context.add_argument("--budget", type=int)
     context.add_argument("--session", default="default")
     for flag in ("explain", "expand", "dry-run", "hard"):
@@ -118,7 +121,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def run(project: Project, a: argparse.Namespace) -> dict:
-    if a.command == "task":
+    if a.command in {"task", "team", "work"}:
         from .tasks import dispatch
 
         return dispatch(project, a)
@@ -146,7 +149,15 @@ def run(project: Project, a: argparse.Namespace) -> dict:
 
             return {**usage(project, a.session), **measured(project, a.session)}
         result = package(
-            project, a.task, a.budget, a.session, a.expand, a.dry_run, a.hard, a.skill
+            project,
+            a.task,
+            a.budget,
+            a.session,
+            a.expand,
+            a.dry_run,
+            a.hard,
+            a.skill,
+            focus=a.file,
         )
         if a.explain:
             a.json = True

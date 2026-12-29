@@ -68,8 +68,11 @@ def impact(p: Project, paths: list[str] | None = None) -> dict:
     }
 
 
-def analyze(p: Project, action: str, paths: list[str] | None = None) -> dict:
-    update(p)
+def analyze(
+    p: Project, action: str, paths: list[str] | None = None, *, refresh: bool = True
+) -> dict:
+    if refresh:
+        update(p)
     if action == "impact":
         return impact(p, paths)
     if action == "duplicates":
