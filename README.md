@@ -79,7 +79,7 @@ ecc handoff --size micro
 ecc --json resume
 ```
 
-Replace the example path with an indexed file. A changed reference or branch marks a note stale. Different active values with the same category and topic indicate a possible conflict. Context omits both until resolved. Use `memory delete ID` and add a corrected record. Decisions persist, other notes expire after `retention_days`. Review `memory prune` before using `--apply`.
+Replace the example path with an indexed file. Memory searches skip the source scan when no notes have file references. A changed reference or branch marks a note stale. Different active values with the same category and topic indicate a possible conflict. Context omits both until resolved. Use `memory delete ID` and add a corrected record. Decisions persist, other notes expire after `retention_days`. Review `memory prune` before using `--apply`.
 
 Plain `memory export` writes current nonconflicting note strings to stdout. Import a reviewed JSON array with `memory import PATH`. Imports become observations without file links. Checkpoints remain private and compare the entire indexed snapshot, branch and commit on resume. Handoffs keep the objective and next action even above the target size. Test results are developer-supplied.
 

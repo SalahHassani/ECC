@@ -31,7 +31,7 @@ def add(
     if not content.strip() or SENSITIVE.search(" ".join([category, topic, content])):
         raise ValueError("Empty or sensitive note")
     state = revision()
-    refs = snapshot(p)
+    refs = snapshot(p) if category == "checkpoint" or files else {}
     if category != "checkpoint":
         if any(f not in refs for f in files or []):
             raise ValueError("Reference must be an indexed path")
@@ -60,7 +60,7 @@ def add(
 def records(p: Project, query: str = "", checkpoints: bool = False) -> list[dict]:
     setup(p)
     state = revision()
-    current = snapshot(p)
+    current = snapshot(p) if checkpoints or has_references(p) else {}
     words = terms(query)
     found = []
     topics: dict[tuple, set] = {}
@@ -97,9 +97,23 @@ def records(p: Project, query: str = "", checkpoints: bool = False) -> list[dict
     return sorted(found, key=lambda r: -r["score"])
 
 
+def has_references(p: Project) -> bool:
+    return (
+        p.db.execute(
+            "SELECT 1 FROM notes WHERE category!='checkpoint' AND refs!='{}' LIMIT 1"
+        ).fetchone()
+        is not None
+    )
+
+
 def command(p: Project, a) -> dict:
-    update(p)
     setup(p)
+    if (
+        a.command != "memory"
+        or a.action == "add"
+        or (a.action in {"list", "search", "export", "prune"} and has_references(p))
+    ):
+        update(p)
     if a.command == "checkpoint":
         data = {
             k: getattr(a, k)
