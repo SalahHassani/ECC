@@ -28,3 +28,7 @@ python benchmarks/scanner.py
 ```
 
 Build the release binary before pytest to enable the scanner parity test. Run the Python suite with `ECC_SCANNER` unset to cover the portable default.
+
+## Release checks
+
+Build the portable CLI with `python3 -I -S scripts/build_pyz.py`. This replaces `dist/ecc.pyz` atomically and prints its SHA-256 digest. The portable test checks byte-for-byte reproducibility within the same environment and runs the CLI with site packages disabled. Build a wheel separately with `python -m pip wheel --no-deps . -w dist`. Install into a clean environment and exercise `start`, `audit`, `review` and a small team workflow. Review additional warnings with `ruff check --select S src scripts` against the [documented trust boundaries](SECURITY.md#executable-and-query-boundaries).

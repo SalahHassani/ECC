@@ -2,12 +2,13 @@
 
 Local code intelligence and task coordination for coding assistants. Python 3.11+, SQLite, optional Git and an optional Rust scanner. The core needs no third-party runtime packages, API key or background service.
 
-**0.2.0 preview** · [Architecture](docs/architecture.md) · [Privacy and removal](SECURITY.md) · [Integrations](docs/integrations.md) · [Benchmarks](benchmarks/README.md) · [Contributing](CONTRIBUTING.md)
+**0.3.0 preview** · [Architecture](docs/architecture.md) · [Privacy and removal](SECURITY.md) · [Integrations](docs/integrations.md) · [Benchmarks](benchmarks/README.md) · [Contributing](CONTRIBUTING.md)
 
 ECC traces a change through its consumers, selects tests and assembles cited context. Independent workers can reserve paths, report findings and wait for checks to pass. The local workflow runs offline. External assistant dispatch requires an explicit command.
 
 | Goal | Start here |
 |---|---|
+| Check privacy and review a patch | [Before sharing or committing](#before-sharing-or-committing) |
 | Coordinate independent sessions | [Tasks, claims and handoffs](docs/coordination.md) |
 | Connect an assistant | [Local MCP tools](docs/integrations.md#local-mcp-tools) |
 | Select affected tests | [Run code analysis locally](#run-code-analysis-locally) |
@@ -20,6 +21,21 @@ ECC traces a change through its consumers, selects tests and assembles cited con
 This independent implementation was inspired by [Everything Claude Code](https://github.com/affaan-m/ECC). It does not install upstream plugins or reuse their code.
 
 See [offline measurements by version](benchmarks/README.md) and [current limitations](PROJECT_STATE.md).
+
+## Try it without installing packages
+
+With Python 3.11+ and SQLite, build a single portable file from a trusted checkout. Building it requires no network access. The file includes the CLI and the Python scanner. Keep it outside the projects you inspect.
+
+```sh
+git clone https://github.com/SalahHassani/ECC.git
+cd ECC
+python3 -I -S scripts/build_pyz.py
+python3 dist/ecc.pyz --version
+python3 dist/ecc.pyz -C /path/to/project init
+python3 dist/ecc.pyz -C /path/to/project audit
+```
+
+Replace the example path. Copy `dist/ecc.pyz` to another machine with a compatible Python installation or keep it here. Run it with `python3 /path/to/ecc.pyz` wherever the guide uses `ecc`. To get a regular `ecc` command, use the installation below.
 
 ## Install
 
