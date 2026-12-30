@@ -26,7 +26,7 @@ def storage(root: Path) -> Path:
     return base / "ecc" / hashlib.sha256(os.fsencode(root)).hexdigest()
 
 
-def git(*args: str) -> str | None:
+def git(*args: str, cwd: Path | None = None) -> str | None:
     if not shutil.which("git"):
         return None
     result = subprocess.run(
@@ -44,6 +44,7 @@ def git(*args: str) -> str | None:
             *args,
         ],
         check=False,
+        cwd=cwd,
         env={
             **tool_environment(("XDG_CONFIG_HOME",)),
             "GIT_TERMINAL_PROMPT": "0",

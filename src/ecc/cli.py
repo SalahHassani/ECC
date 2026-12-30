@@ -5,6 +5,9 @@ import json
 import logging
 import sqlite3
 import subprocess
+import sys
+from contextlib import chdir
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import __version__
@@ -15,14 +18,20 @@ if TYPE_CHECKING:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="ecc", description="Build compact local context for coding assistants."
+        prog="ecc",
+        description="Local code search, context and worker coordination.",
+        usage="ecc [-C PATH] [--json] COMMAND ...",
+        epilog="First time? Run ecc start in a project. Use ecc COMMAND --help for options.",
     )
+    p.add_argument("-C", "--project", type=Path, help="select a project directory")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--json", action="store_true", help="emit structured output")
     p.add_argument("--verbose", "-v", action="store_true")
     p.add_argument("--quiet", "-q", action="store_true")
-    commands = p.add_subparsers(dest="command", required=True)
+    commands = p.add_subparsers(dest="command", metavar="COMMAND")
     for name, help_text in {
+        "start": "initialize, index and show next steps",
+        "status": "show the last index, tasks and usage without scanning",
         "init": "create private project state",
         "doctor": "check SQLite and Git",
         "config": "show effective configuration",
@@ -125,6 +134,10 @@ def parser() -> argparse.ArgumentParser:
 
 
 def run(project: Project, a: argparse.Namespace) -> dict:
+    if a.command in {"start", "status"}:
+        from .dashboard import status
+
+        return status(project, a.command == "start")
     if a.command in {"task", "team", "work"}:
         from .tasks import dispatch
 
@@ -212,29 +225,68 @@ def run(project: Project, a: argparse.Namespace) -> dict:
     return project.status()
 
 
+def output(a: argparse.Namespace, result: dict) -> int:
+    from .dashboard import format_result, terminal_text
+
+    if not a.quiet:
+        text = None if a.json else format_result(a.command, result)
+        if text is None:
+            print(json.dumps(result, ensure_ascii=True, indent=None if a.json else 2))
+        else:
+            print(terminal_text(text))
+    return result.get("exit_code", 0)
+
+
 def main(argv: list[str] | None = None) -> int:
-    a = parser().parse_args(argv)
-    from .project import Project
+    args = list(sys.argv[1:] if argv is None else argv)
+    # Allow output flags after a command without interpreting literal arguments after --.
+    split = args.index("--") if "--" in args else len(args)
+    flags = {"--json", "--quiet", "--verbose", "-v", "-q"}
+    before = args[:split]
+    a = parser().parse_args(
+        [arg for arg in before if arg in flags]
+        + [arg for arg in before if arg not in flags]
+        + args[split:]
+    )
+    from .dashboard import discover, terminal_text, welcome
+    from .project import Project, storage
 
     logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING)
     try:
-        project = Project(a.command == "init")
-        try:
-            logging.getLogger(__name__).info("State directory %s", project.home)
-            if a.command == "mcp":
-                from .mcp import serve
+        start = (a.project or Path.cwd()).resolve(strict=True)
+        if not start.is_dir():
+            raise ValueError("Choose a directory with -C")
+        init = a.command in ("start", "init")
+        root = discover(start, init)
+        if a.command is None:
+            if not (storage(root) / "config.toml").is_file():
+                return output(a, welcome(root))
+            a.command = "status"
+        with chdir(root):
+            project = Project(init)
+            try:
+                logging.getLogger(__name__).info("State directory %s", project.home)
+                if a.command == "mcp":
+                    from .mcp import serve
 
-                return serve(project, a.worker)
-            result = run(project, a)
-            if not a.quiet:
-                print(
-                    json.dumps(result, ensure_ascii=True, indent=None if a.json else 2)
-                    if a.json or "text" not in result
-                    else result["text"]
-                )
-            return result.get("exit_code", 0)
-        finally:
-            project.db.close()
-    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
-        logging.getLogger(__name__).error("%s", exc)
+                    return serve(project, a.worker)
+                return output(a, run(project, a))
+            finally:
+                project.db.close()
+    except BrokenPipeError:
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except (
+        ValueError,
+        OSError,
+        sqlite3.Error,
+        subprocess.SubprocessError,
+        OverflowError,
+    ) as exc:
+        message = terminal_text(str(exc))
+        if a.json:
+            print(json.dumps({"error": message}), file=sys.stderr)
+        else:
+            logging.getLogger(__name__).error("%s", message)
         return 1

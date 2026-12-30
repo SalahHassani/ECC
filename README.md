@@ -34,16 +34,23 @@ ecc --version
 
 For development use `python -m pip install -e '.[dev]'` instead. Keep the environment active when changing directories.
 
-From the root of the project you want to explore, run `ecc init`, then `ecc doctor`. Repeat commands from that same directory. `ecc config` prints the location of your private TOML settings. Add `--json`, `--quiet` or `--verbose` before a command. Initialization is idempotent and leaves source files alone.
+## First five minutes
 
-Try ECC on itself after installation.
+From the checkout, try ECC on itself.
 
 ```sh
-ecc init
-ecc index
-ecc search "rank"
+ecc                    # show the welcome guide without creating state
+ecc start              # initialize and index
+ecc search "rank" --limit 2
 ecc context "Explain how rank scores matches" --explain --dry-run
+ecc status             # last index, local usage and queued tasks
 ```
+
+For another project use `ecc -C /path/to/project start`. ECC recognizes Git roots from subdirectories and stops at nested checkouts. File arguments are relative to the selected root. In a non-Git directory, run `start` at the intended root. Subsequent queries can find its private settings from a child directory.
+
+**Before indexing sensitive code**, use `ecc init` alone. Run `ecc config`, edit the private TOML exclusions, then run `ecc index`. Initialization is repeatable and leaves source files alone. `ecc doctor` checks Git and SQLite. Status reads the last index without a source scan. Use `ecc start` again to refresh it.
+
+For scripts, use `--json` before or after a command. Success goes to stdout and runtime errors to stderr. Search and board summaries now default to readable terminal output. Use `--quiet` to suppress success output or `--verbose` for diagnostics.
 
 ## Run your first team
 
