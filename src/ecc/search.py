@@ -29,6 +29,7 @@ def rank(p: Project, query: str, limit: int = 12, expand: bool = False) -> list[
     changed = changes()
     if schema(db):
         expr = " OR ".join('"' + w + '"*' for w in words)
+        # Only placeholder punctuation varies. All user terms are bound below.
         marks = ",".join("?" for _ in words)
         rows = db.execute(
             f"""WITH matches AS (

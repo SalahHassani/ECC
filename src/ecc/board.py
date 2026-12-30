@@ -159,7 +159,8 @@ def insert(
             json.dumps(needs),
         ),
     ).lastrowid
-    assert job_id is not None
+    if job_id is None:
+        raise ValueError("Could not allocate a task ID")
     event(p, job_id, "created")
     return get(p, job_id)
 

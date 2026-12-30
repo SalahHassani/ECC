@@ -26,12 +26,28 @@ def storage(root: Path) -> Path:
     return base / "ecc" / hashlib.sha256(os.fsencode(root)).hexdigest()
 
 
+def git_executable(start: Path) -> str | None:
+    # Never choose a checkout-supplied git executable during automatic discovery.
+    root = next(
+        (folder for folder in (start, *start.parents) if (folder / ".git").exists()),
+        start,
+    )
+    for folder in os.get_exec_path():
+        if not Path(folder).is_absolute():
+            continue
+        exe = shutil.which("git", path=folder)
+        if exe and not Path(exe).resolve().is_relative_to(root):
+            return exe
+    return None
+
+
 def git(*args: str, cwd: Path | None = None) -> str | None:
-    if not shutil.which("git"):
+    exe = git_executable(cwd or Path.cwd())
+    if not exe:
         return None
     result = subprocess.run(
         [
-            "git",
+            exe,
             "--no-optional-locks",
             "-c",
             "core.pager=cat",
@@ -117,7 +133,7 @@ class Project:
             "root": str(self.root),
             "config": str(self.config_path),
             "sqlite": sqlite3.sqlite_version,
-            "git": shutil.which("git"),
+            "git": git_executable(self.root),
             **revision(),
             "integrity": self.db.execute("pragma quick_check").fetchone()[0],
         }

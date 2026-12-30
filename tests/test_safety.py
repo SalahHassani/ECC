@@ -72,3 +72,24 @@ def test_file_changes_before_read(project):
     f.write_text("changed")
     with pytest.raises(ValueError, match="changed"):
         read_source(f, original, 1000)
+
+
+def test_git_executable_does_not_use_checkout(project, monkeypatch):
+    from ecc.project import git_executable
+
+    sub = project.root / "src"
+    sub.mkdir()
+    (project.root / ".git").mkdir()
+    tool = project.root / "git"
+    tool.touch(mode=0o755)
+    monkeypatch.setenv("PATH", os.pathsep.join([".", str(project.root), ".."]))
+    assert git_executable(sub) is None
+
+
+def test_search_special_characters(project):
+    from ecc.search import rank
+
+    Path("demo.py").write_text("def example(): pass")
+    update(project)
+    assert rank(project, 'example " (special) * --')[0]["path"] == "demo.py"
+    assert project.db.execute("SELECT COUNT(*) FROM files").fetchone()[0] == 1

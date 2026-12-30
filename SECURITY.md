@@ -36,3 +36,9 @@ Index reads on Linux walk paths using directory descriptors without following sy
 Run `ecc init` followed by `ecc audit` **before** indexing. Only the first credential-like match per eligible file is counted. No source lines or matched values are printed. The optional `--paths` output can reveal private filenames. Tracked sensitive names are checked even if their contents are excluded. Review results privately.
 
 The audit checks current working files. It does not inspect Git history, staged-only file contents, ignored files, custom exclusions, symlinks, hard links, unsupported formats, binary files or oversized inputs. A clean report cannot establish that a repository is free of secrets. A finding does not prove a leak. ECC's own tests contain intentionally synthetic examples. Rebuilding an index cannot remove information already shared, exported or backed up.
+
+## Executable and query boundaries
+
+ECC resolves Git from absolute PATH entries and rejects executables inside the checkout. Other system binaries and Git configuration remain trusted inputs. In particular, inspect repository filters before using an unfamiliar checkout. ECC's Git commands disable hooks, filesystem monitors and interactive prompts. The external scanner and assistant command need explicit trusted executable paths. Verification runs project code only after `--run`.
+
+The additional Ruff security rules flag four subprocess sites (S603) for review. Each uses an argument list without a shell. Treat the programs themselves as trusted. The search query warning (S608) concerns generating a variable count of question-mark placeholders. User-provided terms are passed to SQLite separately as bound parameters. Recheck these boundaries when changing subprocess or SQL code.
