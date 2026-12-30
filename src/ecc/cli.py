@@ -37,6 +37,14 @@ def parser() -> argparse.ArgumentParser:
         "config": "show effective configuration",
     }.items():
         commands.add_parser(name, help=help_text)
+    audit = commands.add_parser(
+        "audit", help="check local privacy risks without indexing"
+    )
+    audit.add_argument("--paths", action="store_true", help="include finding locations")
+    audit.add_argument("--strict", action="store_true", help="exit 1 for any finding")
+    commands.add_parser(
+        "review", help="summarize changes, impacted consumers and test gaps"
+    )
     index = commands.add_parser("index", help="refresh changed files")
     index.add_argument("--rebuild", action="store_true")
     commands.add_parser("map", help="summarize the project")
@@ -134,6 +142,14 @@ def parser() -> argparse.ArgumentParser:
 
 
 def run(project: Project, a: argparse.Namespace) -> dict:
+    if a.command in {"audit", "review"}:
+        from .review import audit, review
+
+        return (
+            review(project)
+            if a.command == "review"
+            else audit(project, a.paths, a.strict)
+        )
     if a.command in {"start", "status"}:
         from .dashboard import status
 

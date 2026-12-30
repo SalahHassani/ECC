@@ -63,15 +63,16 @@ PRIVATE = (
     "*token.json",
     "*passport*",
     "*identity*",
-    "*.min.*",
-    "*.generated.*",
-    "*-lock.json",
-    "*.map",
-    "*.lock",
     "*service_account*",
     "auth.json",
     ".netrc",
     ".npmrc",
+)
+GENERATED = re.compile(
+    "|".join(
+        map(translate, ("*.min.*", "*.generated.*", "*-lock.json", "*.map", "*.lock"))
+    ),
+    re.I,
 )
 PRIVATE_NAME = re.compile("|".join(map(translate, PRIVATE)), re.I)
 SENSITIVE = re.compile(r"""(?ix)
@@ -96,7 +97,10 @@ def clean(text: str) -> str:
 def excluded(path: Path, p: Project) -> bool:
     name = path.as_posix()
     return (
-        any(part.lower() in SKIP or PRIVATE_NAME.match(part) for part in path.parts)
+        any(
+            part.lower() in SKIP or GENERATED.match(part) or PRIVATE_NAME.match(part)
+            for part in path.parts
+        )
         or any(fnmatch(name, pat) for pat in p.config["exclude"])
         or not name.isprintable()
         or bool(SENSITIVE.search(name))

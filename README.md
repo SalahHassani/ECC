@@ -165,3 +165,17 @@ See [coordinating workers](docs/coordination.md) for task dependencies, file res
 ### Private storage
 
 Use `ecc config` to locate your settings. Keep state outside your source tree. ECC rejects unsafe state paths and skips hard-linked files. For upgrade diagnostics and recovery see [security and storage](SECURITY.md#local-storage-checks).
+
+## Before sharing or committing
+
+```sh
+ecc init
+ecc audit
+ecc audit --paths
+ecc review
+ecc verify
+```
+
+`audit` checks supported working files for credential patterns without saving their contents or creating an index. In Git checkouts it also flags tracked sensitive filenames. It reports counts by default. `--paths` shows local locations and `--strict` exits 1 on findings. Patterns can flag test fixtures. See [audit scope](SECURITY.md#audit-scope).
+
+`review` refreshes the index and summarizes staged, unstaged and untracked changes using Git's two-column status codes. It lists potentially affected consumers, test files and missing test links. Deleted, excluded or unindexed changes appear only as an omitted count. The summary contains no patch bodies. Follow up with `ecc impact path/to/file.py` for the dependency chain or `ecc verify` for a test preview.

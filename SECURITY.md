@@ -30,3 +30,9 @@ Report issues privately to the repository owner. Do not include source databases
 Keep the ECC state directory outside the project. On Linux, ECC checks ownership, requires private permissions on the project state directory and rejects symbolic links for state directories and managed files. New databases and configs use mode 0600. If an upgrade flags existing permissions, inspect the reported path and ownership first. Restrict your own ECC directories with `chmod 700` and do not change unrelated parent directories.
 
 Index reads on Linux walk paths using directory descriptors without following symlinks. ECC skips multiply linked files and verifies metadata before and after bounded reads. It cannot provide an atomic snapshot of a changing checkout. Rerun indexing if a file changes during a scan. Git runs without interactive prompts, optional locks or lazy fetching. Only use trusted Git configurations and executables.
+
+## Audit scope
+
+Run `ecc init` followed by `ecc audit` **before** indexing. Only the first credential-like match per eligible file is counted. No source lines or matched values are printed. The optional `--paths` output can reveal private filenames. Tracked sensitive names are checked even if their contents are excluded. Review results privately.
+
+The audit checks current working files. It does not inspect Git history, staged-only file contents, ignored files, custom exclusions, symlinks, hard links, unsupported formats, binary files or oversized inputs. A clean report cannot establish that a repository is free of secrets. A finding does not prove a leak. ECC's own tests contain intentionally synthetic examples. Rebuilding an index cannot remove information already shared, exported or backed up.

@@ -166,28 +166,22 @@ def update(p: Project, rebuild: bool = False) -> dict:
     }
 
 
-def changes() -> set[str]:
-    return set(
-        filter(
-            None,
-            (
-                (
-                    git(
-                        "diff",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--name-only",
-                        "-z",
-                        "HEAD",
-                    )
-                    or git("ls-files", "-m", "-z")
-                    or ""
-                )
-                + "\0"
-                + (git("ls-files", "--others", "--exclude-standard", "-z") or "")
-            ).split("\0"),
-        )
+def working_tree() -> dict[str, str] | None:
+    status = git(
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--no-renames",
+        "--untracked-files=all",
+        "--ignore-submodules=all",
     )
+    if status is None:
+        return None
+    return {entry[3:]: entry[:2] for entry in status.split("\0") if entry}
+
+
+def changes() -> set[str]:
+    return set(working_tree() or {})
 
 
 def is_test(path: str) -> bool:

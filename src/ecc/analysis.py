@@ -83,17 +83,19 @@ def analyze(
             groups[digest].append(path)
         return {"duplicates": [g for g in groups.values() if len(g) > 1]}
     if action == "gaps":
-        files, edges = graph(p)
-        reverse: dict[str, set[str]] = defaultdict(set)
-        for source, targets in edges.items():
-            for consumer in targets:
-                reverse[consumer].add(source)
-        linked = reachable({f for f in files if is_test(f)}, reverse)
-        return {
-            "without_test_links": sorted(
-                f
-                for f in files - linked.keys()
-                if f.endswith((".py", ".js", ".ts", ".tsx", ".jsx", ".rs"))
-            )
-        }
+        return {"without_test_links": sorted(without_test_links(p))}
     raise ValueError("Unknown analysis")
+
+
+def without_test_links(p: Project) -> set[str]:
+    files, edges = graph(p)
+    reverse: dict[str, set[str]] = defaultdict(set)
+    for source, targets in edges.items():
+        for consumer in targets:
+            reverse[consumer].add(source)
+    linked = reachable({f for f in files if is_test(f)}, reverse)
+    return {
+        f
+        for f in files - linked.keys()
+        if f.endswith((".py", ".js", ".ts", ".tsx", ".jsx", ".rs"))
+    }
