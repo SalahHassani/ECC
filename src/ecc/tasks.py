@@ -116,12 +116,24 @@ def gate(p, a: argparse.Namespace) -> dict:
         or (task["worker"], task["attempt"]) != (a.worker, a.attempt)
     ):
         raise ValueError("Claim a verification task first and use its current attempt")
+    initial = board.snapshot_id(p) if a.run else None
     result = verify(
-        p, argparse.Namespace(check=board.GATES[task["action"]], full=True, run=a.run)
+        p,
+        argparse.Namespace(check=board.GATES[task["action"]], full=True, run=a.run),
+        refresh=not a.run,
     )
     if a.run:
         proof = {k: result[k] for k in ("scope", "counts", "exit_code")}
         proof["check"] = task["action"]
+        proof["snapshot"] = initial
+        if result["exit_code"] == 0 and board.snapshot_id(p) != initial:
+            proof["check_exit_code"] = proof["exit_code"]
+            proof["exit_code"] = 1
+            result["exit_code"] = 1
+            result["reason"] = (
+                "Indexed files or Git revision changed during verification. Retry the check."
+            )
+            proof["reason"] = result["reason"]
         op = "finish" if result["exit_code"] == 0 else "fail"
         result["task_state"] = board.transition(
             p, a.id, op, a.worker, a.attempt, json.dumps(proof), verified=True

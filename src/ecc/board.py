@@ -1,12 +1,14 @@
 """Transactional, project-local coordination for cooperating workers."""
 
+import hashlib
 import json
 import re
 import time
 from pathlib import Path
 
+from .index import update
 from .privacy import SENSITIVE, excluded
-from .project import Project
+from .project import Project, revision
 from .workflow import route
 
 LOCAL = ("impact", "gaps", "duplicates", "map", "context")
@@ -184,8 +186,35 @@ def expire(p: Project, now: int) -> None:
         )
 
 
-def blockers(p: Project, task: dict) -> list[int]:
-    blocked = [i for i in task["needs"] if get(p, i)["state"] != "done"]
+def snapshot_id(p: Project) -> str:
+    update(p)
+    digest = hashlib.sha256(json.dumps(revision(), sort_keys=True).encode())
+    for name, value in p.db.execute("SELECT path,digest FROM files ORDER BY path"):
+        digest.update(name.encode())
+        digest.update(b"\0")
+        digest.update(value.encode())
+    return digest.hexdigest()
+
+
+def blockers(p: Project, task: dict, cache: dict[str, str]) -> list[int]:
+    blocked = []
+    for key in task["needs"]:
+        prerequisite = get(p, key)
+        if prerequisite["state"] != "done":
+            blocked.append(key)
+        elif prerequisite["action"] in GATES:
+            if "snapshot" not in cache:
+                cache["snapshot"] = snapshot_id(p)
+            proof = json.loads(prerequisite["result"])
+            if proof.get("snapshot") != cache["snapshot"]:
+                blocked.append(key)
+                p.db.execute("UPDATE jobs SET state='failed' WHERE id=?", (key,))
+                event(
+                    p,
+                    key,
+                    "stale",
+                    detail="Verification no longer matches this project. Retry the check.",
+                )
     if task["files"]:
         for row in p.db.execute(
             "SELECT id,files FROM jobs WHERE state='running' AND id!=?", (task["id"],)
@@ -216,9 +245,10 @@ def claim(
             AND (? IS NULL OR role=?) ORDER BY priority DESC,id""",
             (worker, job, job, role, role),
         )
+        cache: dict[str, str] = {}
         for row in candidates:
             task = get(p, row[0])
-            if task["action"] not in actions or blockers(p, task):
+            if task["action"] not in actions or blockers(p, task, cache):
                 continue
             key = task["id"]
             p.db.execute(
@@ -294,12 +324,21 @@ def inspect(p: Project, job: int | None = None) -> dict:
                     "SELECT * FROM events WHERE job=? ORDER BY seq", (job,)
                 )
             ]
-            task["blocked_by"] = blockers(p, task) if task["state"] == "queued" else []
+            task["blocked_by"] = (
+                blockers(p, task, {}) if task["state"] == "queued" else []
+            )
             return task
+        cache: dict[str, str] = {}
+        blocked = {
+            row[0]: blockers(p, get(p, row[0]), cache)
+            for row in p.db.execute(
+                "SELECT id FROM jobs WHERE state='queued'"
+            ).fetchall()
+        }
         tasks = []
         for row in p.db.execute("SELECT id FROM jobs ORDER BY priority DESC,id"):
             task = get(p, row[0])
             task.pop("result")
-            task["blocked_by"] = blockers(p, task) if task["state"] == "queued" else []
+            task["blocked_by"] = blocked.get(row[0], [])
             tasks.append(task)
         return {"tasks": tasks}

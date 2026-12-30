@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from contextlib import nullcontext
 from pathlib import Path
 
 from .privacy import SENSITIVE
@@ -94,8 +95,11 @@ def schema(db: sqlite3.Connection) -> bool:
 def update(p: Project, rebuild: bool = False) -> dict:
     db = p.db
     fts = schema(db)
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    # A claim may need a fresh index inside its own write transaction.
+    nested = db.in_transaction
+    with nullcontext() if nested else db:
+        if not nested:
+            db.execute("BEGIN IMMEDIATE")
         old = dict(db.execute("SELECT path,stamp FROM files"))
         count = unchanged = 0
         scanner, entries = inventory(p, LANG)

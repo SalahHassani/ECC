@@ -145,8 +145,9 @@ def route(p: Project, task: str, override: str | None = None) -> dict:
     }
 
 
-def verify(p: Project, a) -> dict:
-    update(p)
+def verify(p: Project, a, *, refresh: bool = True) -> dict:
+    if refresh:
+        update(p)
     tests = (
         [f for f in impact(p)["tests"] if f.endswith(".py")]
         if a.check == "tests" and not a.full
