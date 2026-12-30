@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .privacy import SENSITIVE
 from .project import Project, git
-from .scanner import inventory, python_stamp
+from .safety import read_source
+from .scanner import inventory
 
 LANG = {
     ".py": "Python",
@@ -103,17 +104,13 @@ def update(p: Project, rebuild: bool = False) -> dict:
                 continue
             suffix = path.suffix.lower()
             name = path.as_posix()
-            stamp = f"v3:{int(fts)}:{metadata}"
+            stamp = f"v4:{int(fts)}:{metadata}"
             if not rebuild and old.get(name) == stamp:
                 unchanged += 1
                 del old[name]
                 continue
-            if scanner == "rust" and python_stamp(path) != metadata:
-                raise ValueError(
-                    "File metadata changed during scanning. Retry indexing."
-                )
-            raw = path.read_bytes()
-            if b"\0" in raw or len(raw) > p.config["max_bytes"]:
+            raw = read_source(path, metadata, p.config["max_bytes"])
+            if raw is None or b"\0" in raw:
                 continue
             try:
                 body = raw.decode()
@@ -175,7 +172,14 @@ def changes() -> set[str]:
             None,
             (
                 (
-                    git("diff", "--no-ext-diff", "--name-only", "-z", "HEAD")
+                    git(
+                        "diff",
+                        "--no-ext-diff",
+                        "--no-textconv",
+                        "--name-only",
+                        "-z",
+                        "HEAD",
+                    )
                     or git("ls-files", "-m", "-z")
                     or ""
                 )

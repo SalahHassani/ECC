@@ -6,6 +6,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from .safety import tool_environment, validate_state
+
 DEFAULT = """profile = "balanced"
 max_bytes = 512000
 exclude = []
@@ -28,8 +30,27 @@ def git(*args: str) -> str | None:
     if not shutil.which("git"):
         return None
     result = subprocess.run(
-        ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
+        [
+            "git",
+            "--no-optional-locks",
+            "-c",
+            "core.pager=cat",
+            "-c",
+            "core.untrackedCache=false",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ],
         check=False,
+        env={
+            **tool_environment(("XDG_CONFIG_HOME",)),
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ALLOW_PROTOCOL": "",
+            "GIT_NO_LAZY_FETCH": "1",
+        },
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         timeout=30,
     )
@@ -48,11 +69,21 @@ class Project:
         self.root = Path.cwd()
         self.home = storage(self.root)
         self.config_path = self.home / "config.toml"
+        validate_state(self.root, self.home)
         if init:
-            self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self.home.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self.home.mkdir(mode=0o700, exist_ok=True)
+            validate_state(self.root, self.home)
             if not self.config_path.exists():
-                with self.config_path.open("x") as f:
-                    f.write(DEFAULT)
+                try:
+                    fd = os.open(
+                        self.config_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+                    )
+                except FileExistsError:
+                    pass
+                else:
+                    with os.fdopen(fd, "w") as f:
+                        f.write(DEFAULT)
         if not self.config_path.is_file():
             raise ValueError("Run ecc init in the project root first")
         self.config = tomllib.loads(DEFAULT)
@@ -67,12 +98,18 @@ class Project:
             isinstance(s, str) for s in self.config["exclude"]
         ):
             raise ValueError("Invalid profile or exclude patterns")
-        self.db = sqlite3.connect(self.home / "state.sqlite", timeout=10)
+        db_path = self.home / "state.sqlite"
+        if not db_path.exists():
+            db_path.touch(mode=0o600, exist_ok=True)
+        self.db = sqlite3.connect(db_path, timeout=10)
+        self.db.execute("PRAGMA trusted_schema=OFF")
+        self.db.execute("PRAGMA secure_delete=ON")
         self.db.row_factory = sqlite3.Row
         if self.db.execute("PRAGMA user_version").fetchone()[0] > 1:
             self.db.close()
             raise ValueError("Database requires a newer ECC")
-        self.db.execute("PRAGMA user_version=1")
+        if not self.db.execute("PRAGMA user_version").fetchone()[0]:
+            self.db.execute("PRAGMA user_version=1")
 
     def status(self) -> dict:
         return {

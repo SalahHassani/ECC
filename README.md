@@ -154,3 +154,7 @@ Impact follows imports transitively and explains each hop in `via`. Without path
 Rust indexing recognizes common public declarations, modules and use paths lexically. From the Git root, preview `ecc verify --check cargo` or `ecc verify --check clippy`. Add `--run` only for trusted projects. Both use a locked dependency graph and offline Cargo. ECC picks the root Cargo.toml or a single nested manifest. Use `--manifest native/Cargo.toml` to select among crates.
 
 See [coordinating workers](docs/coordination.md) for task dependencies, file reservations, leases and handoffs.
+
+### Private storage
+
+Use `ecc config` to locate your settings. Keep state outside your source tree. ECC rejects unsafe state paths and skips hard-linked files. For upgrade diagnostics and recovery see [security and storage](SECURITY.md#local-storage-checks).

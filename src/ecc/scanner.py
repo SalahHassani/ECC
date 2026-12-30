@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .privacy import candidates
 from .project import Project
+from .safety import stamp, tool_environment
 
 
 def python_stamp(path: Path) -> str:
@@ -21,7 +22,7 @@ def python_stamp(path: Path) -> str:
         return "-"
     if not stat.S_ISREG(info.st_mode):
         return "-"
-    return f"{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
+    return stamp(info)
 
 
 def native_stamps(exe: str, paths: list[Path]) -> list[str]:
@@ -29,7 +30,13 @@ def native_stamps(exe: str, paths: list[Path]) -> list[str]:
         raise ValueError("ECC_SCANNER requires an absolute path")
     data = "".join(f"{path.as_posix()}\n" for path in paths)
     output = subprocess.run(
-        [exe], input=data, encoding="utf-8", capture_output=True, timeout=30, check=True
+        [exe],
+        env=tool_environment(),
+        input=data,
+        encoding="utf-8",
+        capture_output=True,
+        timeout=30,
+        check=True,
     )
     lines = output.stdout.splitlines()
     if (

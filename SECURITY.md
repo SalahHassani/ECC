@@ -24,3 +24,9 @@ Report issues privately to the repository owner. Do not include source databases
 ## Optional executables
 
 `ECC_SCANNER` and private `workers.toml` entries are executable trust decisions. Use absolute paths to reviewed programs. Neither setting is read from the indexed project's content. Only use `work --assistant NAME --id ID --run` if you authorize the configured tool to access this project and any credentials in your environment. The SQLite board is shared between trusted local processes and does not authenticate worker IDs. See [coordination](docs/coordination.md).
+
+## Local storage checks
+
+Keep the ECC state directory outside the project. On Linux, ECC checks ownership, requires private permissions on the project state directory and rejects symbolic links for state directories and managed files. New databases and configs use mode 0600. If an upgrade flags existing permissions, inspect the reported path and ownership first. Restrict your own ECC directories with `chmod 700` and do not change unrelated parent directories.
+
+Index reads on Linux walk paths using directory descriptors without following symlinks. ECC skips multiply linked files and verifies metadata before and after bounded reads. It cannot provide an atomic snapshot of a changing checkout. Rerun indexing if a file changes during a scan. Git runs without interactive prompts, optional locks or lazy fetching. Only use trusted Git configurations and executables.

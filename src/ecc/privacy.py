@@ -45,9 +45,17 @@ PRIVATE = (
     "*password*",
     "*passwd*",
     "*.pem",
+    "*.p8",
+    "*.pfx",
+    "*service-account*",
+    ".pypirc",
+    ".dockerconfigjson",
+    "kubeconfig*",
+    "*id_ecdsa*",
+    "*.tfstate*",
+    "application_default_credentials.json",
     "*.key",
     "*.p12",
-    "*.pfx",
     "*.jks",
     "*.kdbx",
     "id_rsa*",
@@ -70,6 +78,8 @@ SENSITIVE = re.compile(r"""(?ix)
     -----BEGIN\s+(?:[A-Z0-9 ]+\s+)?PRIVATE\s+KEY-----
     |(?:sk-|github_pat_|gh[pousr]_|AKIA|xox[baprs]-)[\w-]{12,}
     |(?:password|passwd|secret|api[_-]?key|token|authorization|access[_-]?key)[\x22']?\s*[:=]\s*\S+
+    |eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}
+    |(?:client[_-]?secret|private[_-]?key|refresh[_-]?token|connection[_-]?string)[\x22']?\s*[:=]\s*\S+
     |bearer\s+\S+|://[^/\s:]+:[^/\s@]+@
 """)
 
