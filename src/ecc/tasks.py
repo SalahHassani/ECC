@@ -17,6 +17,10 @@ def register(commands) -> None:
     work.add_argument(
         "--assistant", help="trusted assistant name, requires one explicit task ID"
     )
+    work.add_argument(
+        "--expect",
+        help="require a reviewed SHA-256 prompt digest for assistant dispatch",
+    )
     work.add_argument("--run", action="store_true")
     sub = commands.add_parser(
         "task", help="coordinate workers and manage task leases"

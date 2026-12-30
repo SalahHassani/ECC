@@ -88,6 +88,7 @@ def package(
     *,
     refresh: bool = True,
     focus: list[str] | None = None,
+    expected_digest: str | None = None,
 ) -> dict:
     if not task.strip() or SENSITIVE.search(task) or SENSITIVE.search(session):
         raise ValueError("Provide a nonempty task and remove sensitive values")
@@ -193,6 +194,10 @@ def package(
         size = estimate(text)
         task_id = hashlib.sha256(task.encode()).hexdigest()[:16]
         digest = hashlib.sha256(text.encode()).hexdigest()
+        if expected_digest is not None and digest != expected_digest:
+            raise ValueError(
+                "Prompt changed since preview. Review the current prompt before retrying."
+            )
         previous = p.db.execute(
             "SELECT estimate,digest FROM packages WHERE session=? AND task=? ORDER BY rowid DESC LIMIT 1",
             (session, task_id),
@@ -215,5 +220,6 @@ def package(
             "growth": size - previous["estimate"] if previous else None,
             "session": session,
             "task_id": task_id,
+            "prompt_sha256": digest,
             "recorded": not dry_run,
         }

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import sqlite3
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 import time
 import tomllib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import board
@@ -17,16 +19,26 @@ from .context import package
 from .index import overview, update
 from .privacy import SENSITIVE
 from .project import Project
+from .safety import tool_environment
 
 
-def assistant_command(p: Project, name: str) -> list[str]:
+@dataclass(frozen=True)
+class Assistant:
+    argv: list[str]
+    pass_env: tuple[str, ...]
+    expected: str | None
+
+
+def assistant_command(p: Project, name: str, expected: str | None) -> Assistant:
     path = p.home / "workers.toml"
     if not path.is_file() or path.is_symlink():
         raise ValueError(
             "Define a trusted worker in workers.toml beside the private config"
         )
     spec = tomllib.loads(path.read_text()).get(board.identity(name))
-    cmd = spec.get("argv") if isinstance(spec, dict) else None
+    if not isinstance(spec, dict):
+        raise ValueError("Unknown assistant in workers.toml")
+    cmd = spec.get("argv")
     if (
         not isinstance(cmd, list)
         or not cmd
@@ -35,7 +47,12 @@ def assistant_command(p: Project, name: str) -> list[str]:
         raise ValueError("Expected a trusted argv list")
     if not Path(cmd[0]).is_absolute() or not Path(cmd[0]).is_file():
         raise ValueError("Worker executable must be an absolute path")
-    return cmd
+    names = spec.get("pass_env", [])
+    if not isinstance(names, list) or not all(
+        isinstance(n, str) and re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", n) for n in names
+    ):
+        raise ValueError("pass_env must be a list of environment variable names")
+    return Assistant(cmd, tuple(names), expected)
 
 
 def active(p: Project, task: dict) -> bool:
@@ -47,14 +64,14 @@ def active(p: Project, task: dict) -> bool:
     )
 
 
-def invoke(cmd: list[str], text: str, timeout: int, p: Project, task: dict) -> str:
+def invoke(cmd: Assistant, text: str, timeout: int, p: Project, task: dict) -> str:
     with tempfile.TemporaryFile() as output:
         with subprocess.Popen(
-            cmd,
+            cmd.argv,
             stdin=subprocess.PIPE,
             stdout=output,
             stderr=subprocess.DEVNULL,
-            env={**os.environ, "ECC_WORKER_ACTIVE": "1"},
+            env={**tool_environment(cmd.pass_env), "ECC_WORKER_ACTIVE": "1"},
             start_new_session=os.name == "posix",
         ) as proc:
             deadline = time.monotonic() + timeout
@@ -99,7 +116,7 @@ def compact(data: dict) -> str:
     return text
 
 
-def execute(p: Project, task: dict, cmd: list[str] | None) -> str:
+def execute(p: Project, task: dict, cmd: Assistant | None) -> str:
     action = task["action"]
     if action == "map":
         return compact(overview(p))
@@ -107,20 +124,7 @@ def execute(p: Project, task: dict, cmd: list[str] | None) -> str:
         return compact(analyze(p, action, task["files"], refresh=False))
     if action not in ("context", "assistant"):
         raise ValueError("Unsupported worker action")
-    evidence = json.dumps(
-        {"files": task["files"], "dependencies": task["inputs"]}, ensure_ascii=False
-    )
-    result = package(
-        p,
-        task["title"],
-        task["budget"],
-        "workers",
-        hard=True,
-        skill=task["skill"],
-        evidence=evidence,
-        refresh=False,
-        focus=task["files"],
-    )
+    result = prompt(p, task, expected=cmd.expected if cmd else None)
     if action == "assistant":
         if not cmd:
             raise ValueError("Missing assistant authorization")
@@ -130,7 +134,7 @@ def execute(p: Project, task: dict, cmd: list[str] | None) -> str:
     return result["text"]
 
 
-def run_one(task: dict, cmd: list[str] | None) -> dict:
+def run_one(task: dict, cmd: Assistant | None) -> dict:
     p = Project()
     try:
         try:
@@ -168,13 +172,17 @@ def work(p: Project, a) -> dict:
         raise ValueError("Nested worker execution disabled")
     if not 1 <= a.jobs <= 8 or not 1 <= a.limit <= 100:
         raise ValueError("Use 1–8 jobs and a limit of 1–100 tasks")
+    if a.expect is not None and (
+        not a.assistant or not a.run or not re.fullmatch("[a-f0-9]{64}", a.expect)
+    ):
+        raise ValueError("--expect needs a SHA-256 digest, --assistant and --run")
     board.identity(a.worker)
     cmd = None
     actions: tuple[str, ...] = board.LOCAL
     if a.assistant:
         if a.id is None or a.jobs != 1:
             raise ValueError("Assistant dispatch requires --id and one worker")
-        cmd = assistant_command(p, a.assistant)
+        cmd = assistant_command(p, a.assistant, a.expect)
         actions = ("assistant",)
     if a.id is not None and board.get(p, a.id)["action"] not in actions:
         raise ValueError(
@@ -190,6 +198,20 @@ def work(p: Project, a) -> dict:
             and (not a.role or t["role"] == a.role)
             and t["assigned"] in (None, a.worker)
         ]
+        if cmd and tasks and not tasks[0]["blocked_by"]:
+            task = tasks[0]
+            task["inputs"] = {str(i): board.get(p, i)["result"] for i in task["needs"]}
+            prepared = prompt(p, task, preview=True)
+            return {
+                "assistant": a.assistant,
+                "executable": cmd.argv[0],
+                "pass_env": cmd.pass_env,
+                "executed": False,
+                "prompt": prepared["text"],
+                "estimated_input": prepared["estimated_input"],
+                "prompt_sha256": prepared["prompt_sha256"],
+                "omitted": prepared["omitted"],
+            }
         return {
             "preview": tasks[: a.limit],
             "assistant": a.assistant,
@@ -222,3 +244,24 @@ def work(p: Project, a) -> dict:
         "results": sorted(results, key=lambda r: r["id"]),
         "exit_code": 1 if failed else 0 if results else 2,
     }
+
+
+def prompt(
+    p: Project, task: dict, *, preview: bool = False, expected: str | None = None
+) -> dict:
+    evidence = json.dumps(
+        {"files": task["files"], "dependencies": task["inputs"]}, ensure_ascii=False
+    )
+    return package(
+        p,
+        task["title"],
+        task["budget"],
+        "workers",
+        hard=True,
+        skill=task["skill"],
+        evidence=evidence,
+        dry_run=preview,
+        refresh=preview,
+        expected_digest=expected,
+        focus=task["files"],
+    )

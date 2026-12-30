@@ -23,7 +23,7 @@ Report issues privately to the repository owner. Do not include source databases
 
 ## Optional executables
 
-`ECC_SCANNER` and private `workers.toml` entries are executable trust decisions. Use absolute paths to reviewed programs. Neither setting is read from the indexed project's content. Only use `work --assistant NAME --id ID --run` if you authorize the configured tool to access this project and any credentials in your environment. The SQLite board is shared between trusted local processes and does not authenticate worker IDs. See [coordination](docs/coordination.md).
+`ECC_SCANNER` and private `workers.toml` entries are executable trust decisions. Use absolute paths to reviewed programs. Neither setting is read from the indexed project's content. Only use `work --assistant NAME --id ID --run` if you authorize the configured tool to access this project. The assistant receives a reduced environment. Use the private worker configuration to opt into additional variable names. Home directory credentials may still be accessible. Preview the prompt and use `--expect` to refuse changed input. Test runners inherit the caller’s environment. The SQLite board is shared between trusted local processes and does not authenticate worker IDs. See [coordination](docs/coordination.md).
 
 ## Local storage checks
 
